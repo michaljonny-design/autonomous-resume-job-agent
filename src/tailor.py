@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .analyzer import matching_keywords, skill_key
-from .profiles import PROFILES
+from .profiles import PROFILES, ROLE_CONTEXT
 from .schemas import (
     BulletChoice, GapAnalysis, GroupPlan, JobDescription, MasterResume,
     SourceBullet, TailoredBullet, TailoredExperience, TailoredProject,
@@ -117,7 +117,17 @@ def offline_plan(master: MasterResume, jd: JobDescription, gap: GapAnalysis) -> 
             best = max(range(len(options)), key=lambda i: relevance(options[i]))
             bullets.append((relevance(options[best]), BulletChoice(source_id=bullet.id, variant_id=best)))
         bullets.sort(key=lambda item: -item[0])
-        ranked.append((sum(s for s, _ in bullets), GroupPlan(group_id=group.id, bullets=[b for _, b in bullets])))
+        # Distinct source evidence across the group avoids rewarding projects
+        # merely for repeating a keyword in many bullets. Read actual metadata
+        # as well as source text, never infer claims from target profile cues.
+        title = getattr(group, "name", getattr(group, "title", ""))
+        tech = " ".join(getattr(group, "technologies", []))
+        evidence = " ".join([title, tech, *(b.text for b in group.bullets)])
+        context = ROLE_CONTEXT.get(gap.profile, ())
+        title_weight = 22 if gap.profile == "fintech" else 12
+        context_score = sum(title_weight if hint in title.casefold() else 4 if hint in evidence.casefold() else 0 for hint in context)
+        distinct_score = relevance(evidence)
+        ranked.append((distinct_score + context_score, GroupPlan(group_id=group.id, bullets=[b for _, b in bullets])))
     ranked.sort(key=lambda item: -item[0])
     return TailorPlan(summary_skills=focus_skills(master, gap), groups=[x[1] for x in ranked])
 

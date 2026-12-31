@@ -188,21 +188,38 @@ def render_pdf(resume: TailoredResume, path: Path) -> None:
 
 def export_verified(master: MasterResume, resume: TailoredResume, jd: JobDescription,
                     gap: GapAnalysis, output_dir: Path, mode: str,
-                    require_pdf: bool = False) -> tuple[dict[str, Path], str | None]:
-    """Verify before any rendering. Exports live in one unique application folder."""
+                    require_pdf: bool = False, *, max_projects: int | None = None,
+                    max_skills: int | None = None) -> tuple[dict[str, Path], str | None]:
+    """Verify the entire master-backed output, then optionally omit ranked content.
+    
+    Compact output is a projection of an already-verified object. It never
+    alters facts, qualifiers, bullet variants or provenance; the full
+    verified source and omitted IDs remain in the audit.
+    """
     verified = assert_verified(master, resume)
+    if max_projects is not None and max_projects < 1:
+        raise ValueError("max_projects must be at least 1.")
+    if max_skills is not None and max_skills < 5:
+        raise ValueError("max_skills must be at least 5.")
+    rendered = resume.model_copy(deep=True)
+    if max_projects is not None:
+        rendered.projects = rendered.projects[:max_projects]
+    if max_skills is not None:
+        priority = list(dict.fromkeys([*rendered.summary_skill_sources, *rendered.skills]))
+        rendered.skills = priority[:max_skills]
+        rendered.skill_notes = {k:v for k,v in rendered.skill_notes.items() if k in rendered.skills}
     output_dir.mkdir(parents=True, exist_ok=False)
     paths = {
         "markdown": output_dir / "resume.md",
         "html": output_dir / "resume.html",
         "audit": output_dir / "audit.json",
     }
-    paths["markdown"].write_text(render_markdown(resume), encoding="utf-8")
-    paths["html"].write_text(render_html(resume), encoding="utf-8")
+    paths["markdown"].write_text(render_markdown(rendered), encoding="utf-8")
+    paths["html"].write_text(render_html(rendered), encoding="utf-8")
     warning = None
     pdf_path = output_dir / "resume.pdf"
     try:
-        render_pdf(resume, pdf_path)
+        render_pdf(rendered, pdf_path)
         if not pdf_path.is_file() or pdf_path.stat().st_size == 0:
             raise RuntimeError("Empty PDF")
         paths["pdf"] = pdf_path
@@ -221,6 +238,14 @@ def export_verified(master: MasterResume, resume: TailoredResume, jd: JobDescrip
         "gap_analysis": gap.model_dump(mode="json"),
         "verification": verified.model_dump(mode="json"),
         "tailored_resume": resume.model_dump(mode="json"),
+        "rendered_resume": rendered.model_dump(mode="json"),
+        "render_selection": {
+            "max_projects": max_projects, "max_skills": max_skills,
+            "included_project_ids": [p.source_id for p in rendered.projects],
+            "omitted_project_ids": [p.source_id for p in resume.projects if p.source_id not in {q.source_id for q in rendered.projects}],
+            "omitted_skills": [s for s in resume.skills if s not in rendered.skills],
+            "included_bullet_ids": [b.source_id for g in [*rendered.experience, *rendered.projects] for b in g.bullets],
+        },
         "bullet_provenance": [
             {"source_id": b.source_id, "source_text": sources[b.source_id], "variant_id": b.variant_id,
              "tailored_text": b.text}

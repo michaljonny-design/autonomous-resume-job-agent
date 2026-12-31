@@ -50,7 +50,13 @@ def apply(args: argparse.Namespace) -> int:
     resume, verdict, used_mode, warning = tailor(master, jd, gap, args.mode)
     application_id = uuid4().hex
     output = args.output_dir / f"{_slug(jd.company)}-{_slug(jd.role)}-{application_id[:12]}"
-    paths, pdf_warning = export_verified(master, resume, jd, gap, output, used_mode, args.require_pdf)
+    max_projects = args.max_projects if args.max_projects is not None else (3 if args.compact else None)
+    max_skills = args.max_skills if args.max_skills is not None else (15 if args.compact else None)
+    paths, pdf_warning = export_verified(master, resume, jd, gap, output, used_mode, args.require_pdf,
+                                         max_projects=max_projects, max_skills=max_skills)
+    if max_projects is not None or max_skills is not None:
+        print(f"Compact rendering: {min(len(resume.projects), max_projects or len(resume.projects))} projects, "
+              f"{min(len(resume.skills), max_skills or len(resume.skills))} listed skills; full evidence retained in audit.")
     log_application(args.db, application_id, jd, gap, paths, used_mode, master.fingerprint())
 
     print(f"Role profile: {gap.profile} ({PROFILES[gap.profile].title})")
@@ -73,6 +79,12 @@ def apply(args: argparse.Namespace) -> int:
     return 0
 
 
+def _compact_options(parser):
+    parser.add_argument("--compact", action="store_true", help="Render up to 3 ranked projects and 15 ranked skills; retain full source audit.")
+    parser.add_argument("--max-projects", type=int, help="Explicit rendered project limit (at least 1).")
+    parser.add_argument("--max-skills", type=int, help="Explicit listed skill limit (at least 5).")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evidence-constrained resume tailoring and local job tracker.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -86,6 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--db", type=Path, default=ROOT / "output" / "applications.sqlite3")
     p.add_argument("--mode", choices=["offline", "llm"], default="offline")
     p.add_argument("--require-pdf", action="store_true", help="Fail instead of logging an application without its PDF.")
+    _compact_options(p)
     p = sub.add_parser("batch", help="Prepare multiple applications from a local JSON manifest (no submission).")
     p.add_argument("--jobs", type=Path, required=True)
     p.add_argument("--master", type=Path, default=LOCAL_MASTER)
@@ -93,6 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--db", type=Path, default=ROOT / "output" / "applications.sqlite3")
     p.add_argument("--mode", choices=["offline", "llm"], default="offline")
     p.add_argument("--require-pdf", action="store_true")
+    _compact_options(p)
     p = sub.add_parser("assess", help="Compare source evidence against role profiles or a specific JD, without writing an application.")
     p.add_argument("--master", type=Path, default=LOCAL_MASTER)
     p.add_argument("--profile", choices=PROFILE_CHOICES, default="auto")
@@ -136,7 +150,8 @@ def main(argv: list[str] | None = None) -> int:
                 if key not in seen:
                     seen.add(key)
                     prepared.append(SimpleNamespace(company=jd.company, role=jd.role, jd=jd_path, profile=profile,
-                        master=args.master, output_dir=args.output_dir, db=args.db, mode=args.mode, require_pdf=args.require_pdf))
+                        master=args.master, output_dir=args.output_dir, db=args.db, mode=args.mode, require_pdf=args.require_pdf,
+                        compact=args.compact, max_projects=args.max_projects, max_skills=args.max_skills))
             for job_args in prepared:
                 print(f"\nPreparing {job_args.company} — {job_args.role}")
                 apply(job_args)

@@ -35,6 +35,18 @@ PROFILES = {
         ("NumPy", "Pandas", "Market microstructure", "Algorithmic trading", "Time series")),
 }
 PROFILE_CHOICES = ("auto", *PROFILES)
+# Context cues rank evidence-bearing projects only. They never create a skill
+# match, claim, or score. The role's JD skill set remains the primary evidence.
+ROLE_CONTEXT = {
+    "generic": (),
+    "python": ("backend", "api", "django", "fastapi", "database", "validation", "authentication", "automation", "web app"),
+    "fintech": ("fintech", "financial", "trading journal", "trading", "portfolio", "market data", "payments", "risk", "order book"),
+    "quant-dev": ("quant", "order book", "market data", "execution", "matching", "numerical", "research", "simulator"),
+    "quant-research": ("research", "backtest", "statistical", "signal", "order flow", "classification", "quant"),
+    "execution": ("execution", "order routing", "order book", "slippage", "market data", "transaction cost"),
+    "market-maker": ("options", "greeks", "market making", "inventory", "quote", "hedg"),
+    "quant-trader": ("quant", "trading", "signal", "backtest", "market data", "risk", "paper monitor"),
+}
 
 def resolve_profile(value: str, role: str) -> str:
     if value != "auto":

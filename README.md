@@ -43,6 +43,15 @@ private_jobs/). Then run:
 
     python -m src.main apply --jd private_jobs/jd.txt --company "Employer" --role "Python Backend Developer"
 
+For a large master resume with many projects, add --compact to render up to
+3 relevance-ranked projects and 15 ranked skills. All source facts are
+verified first and the complete master-backed tailored object, rendered
+selection, and omitted IDs remain in the private audit. Override the
+limits with --max-projects and --max-skills. This is a rendering choice;
+nothing is removed from the master and match scores still describe the
+full master, not the shorter exported skill list. Review the compact result
+against the specific job before sending.
+
 Add --profile python, fintech, quant-dev, quant-research, execution,
 market-maker, or quant-trader to override automatic title-based selection.
 
