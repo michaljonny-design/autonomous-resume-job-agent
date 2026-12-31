@@ -88,7 +88,6 @@ def _compact_options(parser):
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evidence-constrained resume tailoring and local job tracker.")
     sub = parser.add_subparsers(dest="command", required=True)
-    from .discovery import LOCAL_CONFIG
     p = sub.add_parser("init", help="Create your own private master and search preferences via guided prompts.")
     p.add_argument("--import-master", type=Path, help="Import an already verified structured JSON/YAML master instead of entering facts.")
     p = sub.add_parser("configure", help="Change private search preferences; preserves existing authorizations.")

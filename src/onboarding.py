@@ -1,7 +1,6 @@
 """Guided, local-only onboarding with explicit source facts and no invented data."""
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 from typing import Callable
@@ -9,7 +8,6 @@ from typing import Callable
 from .discovery import EMAIL, Settings, load_settings
 from .profiles import PROFILES
 from .schemas import MasterResume
-from pydantic import ValidationError
 
 Reader = Callable[[str], str]
 

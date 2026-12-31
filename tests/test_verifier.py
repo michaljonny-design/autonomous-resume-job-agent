@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import tempfile
@@ -225,7 +226,7 @@ class EndToEndTests(unittest.TestCase):
             self.assertTrue(update_status(db, row["id"], "submitted"))
             self.assertEqual(list_applications(db)[0]["status"], "submitted")
             self.assertFalse(update_status(db, "does-not-exist", "submitted"))
-            with sqlite3.connect(db) as conn:
+            with closing(sqlite3.connect(db)) as conn:
                 self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
 
 
