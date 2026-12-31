@@ -28,13 +28,15 @@ def verify_prepared_record(master, record):
 
 
 def run_cycle(master, settings, sources, db, output_dir, mode="offline", submit=False,
-              *, fetch=fetch_jobs, prepare_channel=prepare_submission):
+              *, fetch=fetch_jobs, prepare_channel=prepare_submission, deadline=None):
     store.init(db)
     stats = dict(boards=len(sources),failed_boards=0,malformed=0,found=0,relevant=0,prepared=0,
                  submitted=0,review=0,uncertain=0,failed=0,filtered=0)
     # Only openings fetched successfully during this cycle can be submitted.
     current = {}
     for source in sources:
+        if deadline is not None and time.monotonic() > deadline:
+            break
         try:
             jobs, malformed = fetch(source)
             stats["malformed"] += malformed
@@ -58,7 +60,7 @@ def run_cycle(master, settings, sources, db, output_dir, mode="offline", submit=
     pending = store.rows(db,states=("discovered",))
     pending.sort(key=lambda r: (bool(ENTRY.search(r["title"])) if settings.target_level=="entry-level" else True,bool(r["auto_eligible"]),r["score"] if r["score"] is not None else -1),reverse=True)
     for row in pending:
-        if stats["prepared"] >= settings.max_preparations_per_run:
+        if (deadline is not None and time.monotonic() > deadline) or stats["prepared"] >= settings.max_preparations_per_run:
             break
         if row["job_key"] not in current:
             continue
@@ -84,6 +86,8 @@ def run_cycle(master, settings, sources, db, output_dir, mode="offline", submit=
             store.set_state(db,key,"failed","Preparation failed: "+type(exc).__name__)
             stats["failed"] += 1
     for row in store.rows(db,states=("prepared","review")):
+        if deadline is not None and time.monotonic() > deadline:
+            break
         key = row["job_key"]
         if key not in current or not row["application_id"] or row["application_status"] != "prepared":
             continue
@@ -98,7 +102,10 @@ def run_cycle(master, settings, sources, db, output_dir, mode="offline", submit=
         try:
             if row["fingerprint"] != job.fingerprint or row["master_sha256"] != master.fingerprint():
                 raise ReviewRequired("Posting or master changed; regenerate/verify manually")
-            pdf,audit = Path(row["pdf_path"]),Path(row["audit_path"])
+            if hasattr(db, "hydrate"):
+                pdf,audit = db.hydrate(row["pdf_path"],output_dir),db.hydrate(row["audit_path"],output_dir)
+            else:
+                pdf,audit = Path(row["pdf_path"]),Path(row["audit_path"])
             if store.sha(pdf) != row["pdf_sha256"] or store.sha(audit) != row["audit_sha256"]:
                 raise ReviewRequired("Prepared artifact checksum mismatch")
             record = json.loads(audit.read_text(encoding="utf-8"))

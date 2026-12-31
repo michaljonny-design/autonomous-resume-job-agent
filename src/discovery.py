@@ -70,6 +70,22 @@ class LeverAuthorization(StrictModel):
         return value
 
 
+class AshbyAuthorization(StrictModel):
+    board: Line
+    company: Line
+    external_id: Line
+    job_fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    api_key_env: Line
+    confirmed_basic_form: Literal[True]
+
+    @field_validator("api_key_env")
+    @classmethod
+    def env_safe(cls,value):
+        if not re.fullmatch(r"ASHBY_[A-Z0-9_]+_API_KEY",value):
+            raise ValueError("Use a dedicated ASHBY_*_API_KEY variable")
+        return value
+
+
 class EmailAuthorization(StrictModel):
     company: Line
     address: Line
@@ -110,6 +126,7 @@ class Settings(StrictModel):
     interval_minutes: int = Field(default=60, ge=15, le=1440)
     greenhouse_authorizations: list[GreenhouseAuthorization] = Field(default_factory=list)
     lever_authorizations: list[LeverAuthorization] = Field(default_factory=list)
+    ashby_authorizations: list[AshbyAuthorization] = Field(default_factory=list)
     email_authorizations: list[EmailAuthorization] = Field(default_factory=list)
     email_status_senders: list[EmailStatusSender] = Field(default_factory=list,max_length=100)
 

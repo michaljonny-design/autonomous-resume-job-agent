@@ -1,0 +1,33 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "flask",
+  "regions": [
+    "bom1"
+  ],
+  "schedules": {
+    "job-scan": {
+      "path": "/api/task/scan",
+      "schedule": "0 */2 * * *",
+      "requestMethod": "POST",
+      "timezone": "Asia/Kolkata"
+    },
+    "email-sync": {
+      "path": "/api/task/email",
+      "schedule": "*/30 * * * *",
+      "requestMethod": "POST",
+      "timezone": "Asia/Kolkata"
+    },
+    "daily-summary": {
+      "path": "/api/task/digest",
+      "schedule": "15 20 * * *",
+      "requestMethod": "POST",
+      "timezone": "Asia/Kolkata"
+    }
+  },
+  "functions": {
+    "app.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{tests/**,examples/**,data/sample_jds/**}"
+    }
+  }
+}

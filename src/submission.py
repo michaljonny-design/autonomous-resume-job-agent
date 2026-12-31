@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import os
 import re
 import smtplib
@@ -26,12 +27,12 @@ class Submission:
     send: object
 
 
-def multipart(values, pdf):
+def multipart(values, pdf, file_field="resume"):
     boundary = "----jobagent" + uuid4().hex
     parts = []
     for key, value in values.items():
         parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n".encode())
-    parts.extend([f"--{boundary}\r\nContent-Disposition: form-data; name=\"resume\"; filename=\"resume.pdf\"\r\nContent-Type: application/pdf\r\n\r\n".encode(), pdf, f"\r\n--{boundary}--\r\n".encode()])
+    parts.extend([f"--{boundary}\r\nContent-Disposition: form-data; name=\"{file_field}\"; filename=\"resume.pdf\"\r\nContent-Type: application/pdf\r\n\r\n".encode(), pdf, f"\r\n--{boundary}--\r\n".encode()])
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
@@ -141,6 +142,51 @@ def prepare_submission(job: Job, master: MasterResume, settings: Settings, pdf: 
                 return "Lever acknowledged application"
             raise RuntimeError("Lever did not confirm application")
         return Submission("lever",send)
+    for auth in settings.ashby_authorizations:
+        if job.provider != "ashby" or (auth.board,auth.company,auth.external_id)!=(job.board,job.company,job.external_id):
+            continue
+        try:
+            from uuid import UUID
+            UUID(job.external_id)
+        except ValueError:
+            raise ReviewRequired("Ashby posting has no verified UUID") from None
+        key=os.environ.get(auth.api_key_env)
+        if not key or auth.job_fingerprint!=job.fingerprint:
+            raise ReviewRequired("Missing authorized Ashby credential or changed fingerprint")
+        token=base64.b64encode((key+":").encode()).decode()
+        headers={"Authorization":"Basic "+token,"Content-Type":"application/json"}
+        try:
+            fresh,_=fetch_jobs(Source(provider="ashby",board=job.board,company=job.company,domain=job.domain),get=get)
+            if not any(item.fingerprint==job.fingerprint for item in fresh):
+                raise ValueError("Posting changed")
+            result=get("https://api.ashbyhq.com/jobPosting.info",
+                       data=json.dumps({"jobPostingId":job.external_id,"includeUnpublishedJobPostings":False}).encode(),headers=headers)
+            details=result["results"]
+            if result.get("success") is not True or details.get("id")!=job.external_id or details.get("title")!=job.title:
+                raise ValueError("Different posting")
+            if details.get("surveyFormDefinitions") != []:
+                raise ValueError("Survey choices not explicitly absent")
+            fields=details["applicationFormDefinition"]["fields"]
+            known={"_systemfield_name":"String","_systemfield_email":"Email","_systemfield_resume":"File"}
+            if len(fields)!=3 or {f["field"]["path"]:f["field"]["type"] for f in fields}!=known:
+                raise ValueError("Custom or ambiguous application form")
+            if not EMAIL.fullmatch(master.contact.email):
+                raise ValueError("Invalid email")
+        except Exception:
+            raise ReviewRequired("Ashby live form, posting or basic-only authorization could not be verified") from None
+        payload={"fieldSubmissions":[{"path":"_systemfield_name","value":master.contact.name},
+                    {"path":"_systemfield_email","value":master.contact.email},
+                    {"path":"_systemfield_resume","value":"resume_1"}]}
+        body,ctype=multipart({"jobPostingId":job.external_id,"applicationForm":json.dumps(payload),
+                             "allowSubmissionForUnpublishedJobPosting":"false"},data,"resume_1")
+        def send():
+            result=get("https://api.ashbyhq.com/applicationForm.submit",data=body,
+                       headers={"Authorization":"Basic "+token,"Content-Type":ctype})
+            details=result.get("results",{}) if isinstance(result,dict) else {}
+            if result.get("success") is True and not result.get("blocked") and not details.get("blocked") and details.get("submittedFormInstance"):
+                return "Ashby acknowledged application"
+            raise RuntimeError("Ashby did not confirm application")
+        return Submission("ashby",send)
     if job.provider in ("remotive","arbeitnow"):
         raise ReviewRequired("Aggregated listing: use the attributed application link and verify employer directly")
     for auth in settings.email_authorizations:

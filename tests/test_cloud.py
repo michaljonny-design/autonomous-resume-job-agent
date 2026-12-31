@@ -1,0 +1,90 @@
+import io
+import json
+import os
+import tempfile
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from unittest.mock import patch
+from src.cloud_app import create_cloud_app
+from src.cloud_db import Adapter, Row
+from src.resume_import import candidate_fields, extract_text, wizard_master
+from src.discovery import Settings, Job
+from src.submission import multipart
+from src.cloud_jobs import run_task
+
+class FakeDB:
+    def __init__(self): self.data={}
+    def get(self,k,d=None): return self.data.get(k,d)
+    def set(self,k,v): self.data[k]=v
+
+class CloudTests(unittest.TestCase):
+    def setUp(self):
+        self.db=FakeDB()
+        self.env=patch.dict(os.environ,{"DATABASE_URL":"postgresql://dummy","CLOUD_PASSWORD":"p"*32,
+             "CLOUD_SECRET":"s"*48,"CRON_SECRET":"c"*48,"VERCEL_ENV":"production"})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        @contextmanager
+        def factory(): yield self.db
+        self.app=create_cloud_app(factory)
+        self.app.testing=True
+        self.client=self.app.test_client()
+    def login(self):
+        self.client.get("/login",base_url="https://localhost")
+        with self.client.session_transaction() as s: token=s["csrf"]
+        response=self.client.post("/login",base_url="https://localhost",data={"csrf":token,"password":"p"*32})
+        self.assertEqual(response.status_code,302)
+        with self.client.session_transaction() as s:
+            # after login CSRF is lazily created by dashboard; use an explicit test value
+            s["csrf"]="token"
+    def test_auth_fail_closed(self):
+        self.assertEqual(self.client.get("/",base_url="https://localhost").status_code,302)
+        self.assertEqual(self.client.post("/api/task/scan").status_code,403)
+        with patch.dict(os.environ,{"CLOUD_SECRET":""}):
+            self.assertEqual(self.client.get("/login").status_code,503)
+    def test_scheduler_requires_authorization_and_setup(self):
+        r=self.client.post("/api/task/scan",headers={"Authorization":"Bearer "+"c"*48})
+        self.assertEqual(r.json,{"status":"setup_required"})
+        self.assertEqual(self.client.post("/api/task/scan",headers={"Authorization":"Bearer wrong"}).status_code,403)
+        with patch.dict(os.environ,{"VERCEL_ENV":"preview"}):
+            self.assertEqual(self.client.post("/api/task/scan",headers={"Authorization":"Bearer "+"c"*48}).status_code,503)
+    def test_flags_require_csrf_and_consent(self):
+        self.login()
+        self.assertEqual(self.client.post("/flags",base_url="https://localhost",data={"scan":"yes"}).status_code,403)
+        self.client.post("/flags",base_url="https://localhost",data={"csrf":"token","scan":"yes","submit":"yes","email":"yes"})
+        self.assertTrue(self.db.get("flags")["scan"])
+        self.assertFalse(self.db.get("flags")["submit"])
+        self.assertFalse(self.db.get("flags")["email"])
+    def test_resume_import_requires_review(self):
+        self.login()
+        data={"csrf":"token","name":"Fictional User","email":"fictional@example.invalid","skills":"Python"}
+        self.client.post("/master",base_url="https://localhost",data=data)
+        self.assertIsNone(self.db.get("master"))
+        self.client.post("/master",base_url="https://localhost",data={**data,"confirm":"yes"})
+        self.assertEqual(self.db.get("master")["skills"],["Python"])
+    def test_import_literal_candidates(self):
+        draft=candidate_fields("Fictional User\nfictional@example.invalid\nSkills\nPython, SQL\nProjects\nKubernetes")
+        self.assertEqual(draft["skills"],"Python\nSQL")
+        self.assertNotIn("Kubernetes",draft["skills"])
+        from docx import Document
+        d=Document();d.add_paragraph("Fictional User");d.add_paragraph("Skills: Python")
+        buf=io.BytesIO();d.save(buf)
+        self.assertIn("Skills: Python",extract_text("resume.docx",buf.getvalue()))
+    def test_multipart_ashby_file_field(self):
+        body,_=multipart({"jobPostingId":"test"},b"%PDF-test","resume_1")
+        self.assertIn(b'name="resume_1"; filename="resume.pdf"',body)
+    def test_postgres_adapter(self):
+        class Conn:
+            def execute(self,sql,args=()): return sql,args
+        a=Adapter(Conn())
+        sql,params=a.execute("INSERT OR IGNORE INTO t VALUES(?)",("x",))
+        self.assertEqual(sql,"INSERT INTO t VALUES(%s) ON CONFLICT DO NOTHING")
+        self.assertEqual(params,("x",))
+        self.assertEqual(Row({"x":1})[0],1)
+    def test_paused_task(self):
+        self.db.set("master",{"not":"read"})
+        self.db.set("settings",{"not":"read"})
+        self.assertEqual(run_task(self.db,"scan"),{"status":"paused"})
+
+if __name__=="__main__": unittest.main()

@@ -5,6 +5,7 @@ import imaplib
 import os
 import re
 import ssl
+import time
 from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import BytesParser
@@ -80,7 +81,7 @@ def confirm(db,key):
         conn.execute("UPDATE email_status_events SET status='confirmed' WHERE message_key=?",(key,))
         return True
 
-def sync(db,master,settings,client_factory=imaplib.IMAP4_SSL):
+def sync(db,master,settings,client_factory=imaplib.IMAP4_SSL, *, deadline=None, max_headers=100):
     if not settings.email_status_senders:
         raise ValueError("Configure exact approved email_status_senders first")
     host,user,password=(os.environ.get(k,"") for k in ("JOB_IMAP_HOST","JOB_IMAP_USER","JOB_IMAP_PASSWORD"))
@@ -93,12 +94,16 @@ def sync(db,master,settings,client_factory=imaplib.IMAP4_SSL):
             raise RuntimeError("Could not read inbox")
         since=(datetime.now(timezone.utc)-timedelta(days=30)).strftime("%d-%b-%Y")
         seen=set()
-        for sender in {a.address for a in settings.email_status_senders}:
+        for sender in sorted({a.address for a in settings.email_status_senders}):
+            if deadline is not None and time.monotonic()>deadline:
+                break
             # Exact validated email addresses, recent messages only, header-only fetch.
             result,ids=client.uid("SEARCH",None,"SINCE",since,"FROM",'"'+sender+'"')
             if result!="OK":
                 continue
-            for uid in ids[0].split()[-100:]:
+            for uid in ids[0].split()[-max_headers:]:
+                if deadline is not None and time.monotonic()>deadline:
+                    break
                 if uid in seen:
                     continue
                 seen.add(uid)

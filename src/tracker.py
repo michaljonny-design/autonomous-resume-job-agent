@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS applications (
 
 @contextmanager
 def connection(db: Path) -> Iterator[sqlite3.Connection]:
+    if hasattr(db, "connection"):
+        with db.connection() as conn:
+            conn.execute(_SCHEMA)
+            yield conn
+        return
     db.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db, timeout=10)
     conn.row_factory = sqlite3.Row
@@ -52,15 +57,19 @@ def log_application(db: Path, application_id: str, jd: JobDescription, gap: GapA
                     paths: dict[str, Path], mode: str, master_sha256: str) -> None:
     now = datetime.now(timezone.utc).isoformat()
     with connection(db) as conn:
+        if hasattr(db, "store_artifacts"):
+            paths = db.store_artifacts(conn, application_id, paths)
+        def path_text(path):
+            return str(path) if hasattr(db, "store_artifacts") else str(path.resolve())
         conn.execute(
             """INSERT INTO applications
             (id,created_at,updated_at,company,role,match_score,required_match_score,profile,status,
              file_path,markdown_path,html_path,pdf_path,audit_path,mode,master_sha256,hallucinated_skills)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (application_id, now, now, jd.company, jd.role, gap.match_score, gap.required_match_score, gap.profile,
-             "prepared", str(paths.get("pdf", paths["markdown"]).resolve()),
-             str(paths["markdown"].resolve()), str(paths["html"].resolve()),
-             str(paths["pdf"].resolve()) if "pdf" in paths else None, str(paths["audit"].resolve()),
+             "prepared", path_text(paths.get("pdf", paths["markdown"])),
+             path_text(paths["markdown"]), path_text(paths["html"]),
+             path_text(paths["pdf"]) if "pdf" in paths else None, path_text(paths["audit"]),
              mode, master_sha256, 0),
         )
 

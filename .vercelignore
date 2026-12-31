@@ -1,0 +1,13 @@
+.env*
+!/.env.example
+.venv/
+.git/
+output/
+data/master_resume.local.*
+data/private/
+personal_examples/
+private_jobs/
+tests/
+__pycache__/
+*.sqlite*
+*.db

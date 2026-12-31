@@ -6,6 +6,8 @@ A local-first Python application for discovering jobs, matching requirements aga
 
 ## Quick start — clone or download
 
+Want scheduled cloud operation instead? See [Cloud deployment (v2.0)](#cloud-deployment-v20).
+
 - [Open the dashboard](#launch-or-update-the-dashboard)
 - [Set up your personal workspace](#create-your-personal-workspace)
 - [Enable unattended operation](#unattended-operation-checklist)
@@ -114,6 +116,33 @@ Add explicit employer sender mappings in private settings:
 ```
 
 Set `JOB_IMAP_HOST`, `JOB_IMAP_USER` (must match master email) and `JOB_IMAP_PASSWORD` (authorized app credential) in .env. The dashboard's **Sync email** button or `python -m src.main email-sync` reads recent message headers only via TLS and read-only IMAP; no message bodies, replies or deletion. Exact configured sender, job title, timestamp and an explicit interview/rejection/offer subject are required for a suggestion. Verify the actual email before clicking Record status; no automatic hiring outcome is inferred from an unauthenticated email header. No mailbox credentials or messages are included in the repo.
+
+## Cloud deployment (v2.0)
+
+The local edition still works exactly as before: clone/download and use `python -m src.main dashboard`. Cloud mode is an **optional single-owner workspace**. Never deploy the local dashboard publicly, and never add real resumes, credentials or application exports to Git.
+
+### Free Vercel + PostgreSQL setup
+
+1. Fork or clone this repository and import it into a personal Vercel Hobby project using the Flask framework. The included `app.py` is the separate cloud entrypoint.
+2. Create a dedicated free Supabase or Neon PostgreSQL database. Using its SQL editor as the database administrator, create a dedicated login role (with a strong unique password) and private schema, then grant only usage/create on that schema. Do not expose it to Supabase's public Data API:
+   ```sql
+   CREATE ROLE job_agent_app LOGIN PASSWORD 'REPLACE_WITH_A_STRONG_UNIQUE_PASSWORD';
+   CREATE SCHEMA job_agent_private;
+   REVOKE ALL ON SCHEMA job_agent_private FROM PUBLIC;
+   GRANT USAGE, CREATE ON SCHEMA job_agent_private TO job_agent_app;
+   GRANT CONNECT ON DATABASE postgres TO job_agent_app;
+   ```
+   On Supabase additionally revoke access from `anon` and `authenticated`. Use a direct or **session pooler** PostgreSQL connection, not transaction pooling, because the cloud worker uses a session advisory lock. Copy the exact host from your provider's connection dialog; use TLS (`sslmode=require`).
+3. In Vercel → Project → Settings → Environment Variables configure production-only `DATABASE_URL`, a unique `CLOUD_PASSWORD` (at least 24 characters), `CLOUD_SECRET` and `CRON_SECRET` (at least 32 random characters each). Keep all values secret. Redeploy. The authenticated app creates its private tables automatically. `/health` reports configuration presence only, not database connectivity.
+4. Open the deployment's login page, sign in, and use the guided setup or import a verified master JSON. PDF/DOCX import extracts readable text and literal candidate skills for review; manually verify education/projects/experience and edit any incorrect extraction. No facts are silently accepted and scanned PDFs require manual entry. Save search preferences and confirm separate automation toggles.
+5. Vercel Schedules beta runs discovery in rotating groups of up to four boards every two hours, email header sync every 30 minutes and a daily summary at 20:15 Asia/Kolkata. All schedules are inactive in the application until you opt in. Uncertain submissions are never retried automatically. Cloud execution is periodic, not a persistent process; a full sweep of all 28 default sources needs multiple runs. Verify schedule execution history in Vercel. Free tier quotas and beta availability can change.
+6. For authorized applications and read-only inbox tracking, add the same employer/SMTP/IMAP credentials described below to production environment variables. For optional count-only Telegram alerts, create a personal bot/chat and configure `JOB_TELEGRAM_BOT_TOKEN` and `JOB_TELEGRAM_CHAT_ID`; explicitly enable notifications. No applicant or employer details are sent in alerts. Missing credentials leave that feature inactive. All automatic sends require approved channels, eligibility checks and your explicit opt-in.
+
+The cloud mode persists application records, attempt claims, settings and generated files in PostgreSQL; no persistent filesystem is assumed. It uses an exclusive database lock to avoid overlapping tasks and a 100 MB artifact safety cap. Review uncertain/failed rows manually and back up the private database. Use a separate deployment/database for each owner; this is not a public multi-user SaaS. A paid service is not required for offline/local use, but provider quotas or external credentials can restrict cloud functionality.
+
+### Ashby authorized submission
+
+In private settings add `ashby_authorizations` entries with `board`, `company`, `external_id` (posting UUID), `job_fingerprint` (the exact 64-character fingerprint), `api_key_env` (a dedicated `ASHBY_*_API_KEY`), and `confirmed_basic_form: true`. An employer must explicitly authorize this exact posting and issue a key with jobsRead/candidatesWrite permissions. The adapter refetches the posting and its actual form definition; only the exact standard name/email/resume fields with no survey forms are accepted. Any other form or unsupported posting remains manual. See [Ashby's careers page API guide](https://developers.ashbyhq.com/docs/creating-a-custom-careers-page).
 
 ## How it works
 
