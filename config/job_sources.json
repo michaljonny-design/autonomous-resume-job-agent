@@ -1,0 +1,158 @@
+[
+  {
+    "provider": "greenhouse",
+    "board": "modulrfinance",
+    "company": "Modulr",
+    "domain": "fintech"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "addepar1",
+    "company": "Addepar",
+    "domain": "fintech"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "capco",
+    "company": "Capco",
+    "domain": "fintech"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "openfx",
+    "company": "OpenFX",
+    "domain": "fintech"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "alphagrepsecurities",
+    "company": "AlphaGrep Securities",
+    "domain": "quant"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "davinciderivatives",
+    "company": "Da Vinci",
+    "domain": "quant"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "axicorpfinancialservicesptyltd",
+    "company": "Axi",
+    "domain": "fintech"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "nice",
+    "company": "NiCE",
+    "domain": "technology"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "lynxanalytics",
+    "company": "Lynx Analytics",
+    "domain": "technology"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "deepintent",
+    "company": "DeepIntent",
+    "domain": "technology"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "connectwise",
+    "company": "ConnectWise",
+    "domain": "technology"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "sahajsoftware",
+    "company": "Sahaj Software",
+    "domain": "technology"
+  },
+  {
+    "provider": "lever",
+    "board": "brillio-2",
+    "company": "Brillio",
+    "domain": "technology"
+  },
+  {
+    "provider": "lever",
+    "board": "paytm",
+    "company": "Paytm",
+    "domain": "fintech"
+  },
+  {
+    "provider": "ashby",
+    "board": "blocktech",
+    "company": "BlockTech",
+    "domain": "quant"
+  },
+  {
+    "provider": "ashby",
+    "board": "interview-kickstart",
+    "company": "Interview Kickstart",
+    "domain": "technology"
+  },
+  {
+    "provider": "ashby",
+    "board": "DehazeLabs",
+    "company": "DehazeLabs",
+    "domain": "technology"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "formaaiinc3",
+    "company": "Forma.ai India Campus",
+    "domain": "technology"
+  },
+  {
+    "provider": "ashby",
+    "board": "certifyos",
+    "company": "CertifyOS",
+    "domain": "technology"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "arcesiumllc",
+    "company": "Arcesium",
+    "domain": "fintech"
+  },
+  {
+    "provider": "ashby",
+    "board": "sardine",
+    "company": "Sardine",
+    "domain": "fintech"
+  },
+  {
+    "provider": "ashby",
+    "board": "dualentry",
+    "company": "DualEntry",
+    "domain": "fintech"
+  },
+  {
+    "provider": "ashby",
+    "board": "oscilar",
+    "company": "Oscilar",
+    "domain": "fintech"
+  },
+  {
+    "provider": "ashby",
+    "board": "reacher",
+    "company": "Reacher",
+    "domain": "technology"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "gravitonresearchcapital",
+    "company": "Graviton Research Capital",
+    "domain": "quant"
+  },
+  {
+    "provider": "greenhouse",
+    "board": "greenlandinvestmentmanagement",
+    "company": "Greenland Investment Management",
+    "domain": "quant"
+  }
+]

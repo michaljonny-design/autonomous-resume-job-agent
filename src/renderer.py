@@ -186,17 +186,8 @@ def render_pdf(resume: TailoredResume, path: Path) -> None:
     doc.build(story)
 
 
-def export_verified(master: MasterResume, resume: TailoredResume, jd: JobDescription,
-                    gap: GapAnalysis, output_dir: Path, mode: str,
-                    require_pdf: bool = False, *, max_projects: int | None = None,
-                    max_skills: int | None = None) -> tuple[dict[str, Path], str | None]:
-    """Verify the entire master-backed output, then optionally omit ranked content.
-    
-    Compact output is a projection of an already-verified object. It never
-    alters facts, qualifiers, bullet variants or provenance; the full
-    verified source and omitted IDs remain in the audit.
-    """
-    verified = assert_verified(master, resume)
+def compact_projection(resume: TailoredResume, max_projects: int | None = None, max_skills: int | None = None) -> TailoredResume:
+    """Deterministic subset of a previously verified full resume."""
     if max_projects is not None and max_projects < 1:
         raise ValueError("max_projects must be at least 1.")
     if max_skills is not None and max_skills < 5:
@@ -208,6 +199,21 @@ def export_verified(master: MasterResume, resume: TailoredResume, jd: JobDescrip
         priority = list(dict.fromkeys([*rendered.summary_skill_sources, *rendered.skills]))
         rendered.skills = priority[:max_skills]
         rendered.skill_notes = {k:v for k,v in rendered.skill_notes.items() if k in rendered.skills}
+    return rendered
+
+
+def export_verified(master: MasterResume, resume: TailoredResume, jd: JobDescription,
+                    gap: GapAnalysis, output_dir: Path, mode: str,
+                    require_pdf: bool = False, *, max_projects: int | None = None,
+                    max_skills: int | None = None) -> tuple[dict[str, Path], str | None]:
+    """Verify the entire master-backed output, then optionally omit ranked content.
+    
+    Compact output is a projection of an already-verified object. It never
+    alters facts, qualifiers, bullet variants or provenance; the full
+    verified source and omitted IDs remain in the audit.
+    """
+    verified = assert_verified(master, resume)
+    rendered = compact_projection(resume, max_projects, max_skills)
     output_dir.mkdir(parents=True, exist_ok=False)
     paths = {
         "markdown": output_dir / "resume.md",

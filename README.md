@@ -175,3 +175,155 @@ Actions CI to run the same tests on Python 3.11 and 3.12.
 PDF is text-based for ATS parsing. For scripts beyond the default font
 coverage, set RESUME_FONT_REGULAR and RESUME_FONT_BOLD to custom TrueType
 font paths and inspect the exported PDF.
+
+## Autonomous job agent (Pune + remote)
+
+The existing manual commands remain available. Autopilot continuously discovers
+published openings from official employer Greenhouse, Lever and Ashby feeds.
+The starter board registry in `config/job_sources.json` includes technology,
+FinTech and quantitative trading employers; it is not a comprehensive search of
+every job platform. Edit or supply `--sources` with additional verified employer
+board tokens. No LinkedIn/Naukri scraping, applicant credentials, CAPTCHA bypass,
+or invented application answers are used. A board's presence is not an endorsement
+or evidence of a current matching vacancy.
+
+### Run on macOS (Python 3.11+)
+
+```bash
+git pull
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+# Put your own private master at data/master_resume.local.json.
+python -m src.main autopilot                     # one live discovery + verified preparation pass
+python -m src.main queue                         # review links, PDFs, reasons and IDs
+python -m src.main queue --all --json            # all discovered openings, including filtered ones
+python -m src.main autopilot --watch             # repeat hourly while this Mac is awake
+```
+
+By default, Pune and remote roles are targeted. Remote outside India is filtered
+when clearly restricted; unclear eligibility goes to review. Entry-level
+full-time roles and internships are the priority. Role selection covers Python
+backend/development, FinTech engineering, quant development/research, algorithmic
+execution, market making and quantitative trading. The skill match is a
+heuristic, not a claim of suitability; missing required skills, unclear
+qualifications or unverified professional experience can prevent automatic
+submission. Personal trading is not counted as salaried trading or software
+employment. JD wording is untrusted data. The default offline selector is
+deterministic and needs no API key. Optional `--mode llm` uses the existing
+evidence-constrained plan and falls back to offline mode.
+
+The agent generates compact PDF, Markdown, HTML and a private full provenance
+audit. No CV is submitted without a valid PDF and verification. SQLite stores
+every unique discovered opening, canonical application links, screening reason,
+profile, match scores, timestamps, artifact checksums, status, application
+record ID and submission attempt history. The application table also supports
+tracking interview/offer/rejected/withdrawn via the existing `status` command.
+
+### Enable authorized external submissions (optional)
+
+**Read-only discovery is immediately operational. True automatic submission is
+only possible with a supported, explicitly authorized employer channel.**
+The Greenhouse Job Board API requires an employer-issued credential for POST;
+public listings do not provide it. Most hosted ATS forms remain a review/manual
+task. Never use a guessed key or a scraped applicant endpoint. By default all
+submission allowlists are empty.
+
+```bash
+mkdir -p data/private
+cp config/autopilot.example.json data/private/autopilot.local.json
+cp .env.example .env   # only if you don't already have a .env
+```
+
+Set only authorized channels in the private config. Example (fictional values,
+not usable credentials):
+
+```json
+{
+  "locations": ["Pune", "Remote"],
+  "roles": ["python", "fintech", "quant-dev", "quant-research", "execution", "market-maker", "quant-trader"],
+  "min_match": 55,
+  "min_required_match": 65,
+  "daily_submission_limit": 20,
+  "max_preparations_per_run": 30,
+  "interval_minutes": 60,
+  "greenhouse_authorizations": [
+    {
+      "board": "authorized-employer-board",
+      "company": "Authorized Employer",
+      "api_key_env": "GREENHOUSE_AUTHORIZED_EMPLOYER_API_KEY",
+      "first_name": "Confirmed first name",
+      "last_name": "Confirmed last name"
+    }
+  ],
+  "email_authorizations": [
+    {"company": "Employer Who Accepts Email Applications", "address": "careers@example.invalid"}
+  ]
+}
+```
+
+* Greenhouse: the exact employer board and company must be explicitly
+  allowlisted and the employer must have authorized the use of its Job Board
+  API key. Set the named key in the ignored `.env`. A fresh
+  `questions=true` response is validated before sending. Required custom
+  questions, demographic or compliance forms, location questions, or consent
+  choices require manual review. Source-backed names, email, phone (if
+  published by the form and available), and the verified PDF are the only
+  submitted fields.
+* Email: only a verified employer listing that explicitly instructs applicants
+  to send a resume/application to the **exact** allowlisted address is eligible.
+  Configure `JOB_SMTP_HOST`, `JOB_SMTP_PORT` (465 or 587), `JOB_SMTP_USER`
+  (must equal your master resume email), and `JOB_SMTP_PASSWORD` with your
+  provider's authorized app credential. No emails are sent to addresses merely
+  mentioned as contacts, support or accommodations. An accepted SMTP message is
+  logged as sent, not as employer-confirmed receipt. No LLM-written claims.
+* Even when enabled, automatic submission is restricted to eligible listings,
+  with no unverified professional experience or unresolved required questions.
+  A conservative screening rule can intentionally defer a good match to review.
+  Maximum 20 automatic submission attempts per India calendar day. This is a
+  ceiling, not a target. Dedupe and a durable claim happen **before** transmission.
+  Changed postings or masters, invalid/tampered artifacts and existing
+  ambiguous manual applications block a send. A timeout/non-confirmation is
+  `uncertain`, never blindly retried. A stopped process may leave an in-flight
+  row `submitting`; verify the employer or email receipt before taking action.
+
+```bash
+python -m src.main autopilot --submit            # one pass; only authorized eligible channels
+python -m src.main autopilot --submit --watch    # continuously while host is awake
+python -m src.main queue
+# After actually submitting through the employer site, record it:
+python -m src.main mark-submitted --job-id FULL_JOB_ID
+python -m src.main list
+python -m src.main status --id APPLICATION_ID --status interview
+```
+
+Only mark submitted after manual submission/confirmed receipt, never while that
+job is actively being sent. `queue` provides the job ID; `list` provides the
+application ID used for interview/offer/rejected updates. Status updates after
+sending are manual: no inbox monitoring or employer account access is implied.
+If an old job is edited, the queue keeps the previous audit and flags it for
+review instead of reusing an outdated resume. Keep the same SQLite database
+path across runs to preserve deduplication; do not copy it while the process is
+running. Review `submitting` and `uncertain` statuses manually.
+
+The agent runs locally: it cannot run when the computer is switched off,
+asleep, or the process is stopped. To stop `--watch`, press Ctrl-C. To run in
+a macOS user background job, use the optional LaunchAgent installer:
+
+```bash
+bash scripts/install_autopilot_macos.sh           # prepare-only every hour
+# only after completing authorization settings:
+bash scripts/install_autopilot_macos.sh --submit
+bash scripts/uninstall_autopilot_macos.sh
+```
+
+Private master, generated resumes, application DB and auth configuration stay
+under ignored paths. Never commit `.env`, local master, application logs or
+other personal data. Employer API access, actual external email delivery,
+portal submissions and hiring decisions depend on third parties; tests use
+fake employers and simulated acknowledgments only.
+
+Official API references:
+* Greenhouse: https://docs.greenhouse.io/job-board
+* Lever: https://github.com/lever/postings-api
+* Ashby: https://developers.ashbyhq.com/docs/public-job-posting-api

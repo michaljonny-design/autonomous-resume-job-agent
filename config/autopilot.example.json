@@ -1,0 +1,11 @@
+{
+  "locations": ["Pune", "Remote"],
+  "roles": ["python", "fintech", "quant-dev", "quant-research", "execution", "market-maker", "quant-trader"],
+  "min_match": 55,
+  "min_required_match": 65,
+  "daily_submission_limit": 20,
+  "max_preparations_per_run": 30,
+  "interval_minutes": 60,
+  "greenhouse_authorizations": [],
+  "email_authorizations": []
+}

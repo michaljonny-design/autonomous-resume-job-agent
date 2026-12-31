@@ -121,6 +121,24 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--id", required=True)
     p.add_argument("--status", required=True, choices=STATUSES)
     p.add_argument("--db", type=Path, default=ROOT / "output" / "applications.sqlite3")
+    from .discovery import DEFAULT_SOURCES
+    p = sub.add_parser("autopilot", help="Discover jobs, screen, tailor and track; optionally submit via authorized channels.")
+    p.add_argument("--master", type=Path, default=LOCAL_MASTER)
+    p.add_argument("--config", type=Path, help="Private settings JSON; falls back to the example.")
+    p.add_argument("--sources", type=Path, default=DEFAULT_SOURCES)
+    p.add_argument("--db", type=Path, default=ROOT / "output" / "applications.sqlite3")
+    p.add_argument("--output-dir", type=Path, default=ROOT / "output" / "autopilot")
+    p.add_argument("--mode", choices=["offline", "llm"], default="offline")
+    p.add_argument("--submit", action="store_true", help="Opt in to sending via individually authorized channels. Never bypass hosted forms.")
+    p.add_argument("--watch", action="store_true", help="Repeat until stopped; the host must remain awake.")
+    p.add_argument("--interval-minutes", type=int)
+    p = sub.add_parser("queue", help="Show discovered jobs, manual application links and verified resumes.")
+    p.add_argument("--db", type=Path, default=ROOT / "output" / "applications.sqlite3")
+    p.add_argument("--all", action="store_true", help="Include filtered and submitted jobs.")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("mark-submitted", help="Record an externally confirmed/manual application.")
+    p.add_argument("--job-id", required=True)
+    p.add_argument("--db", type=Path, default=ROOT / "output" / "applications.sqlite3")
     return parser
 
 
@@ -129,6 +147,20 @@ def main(argv: list[str] | None = None) -> int:
         from dotenv import load_dotenv
         load_dotenv(ROOT / ".env", override=False)
         args = build_parser().parse_args(argv)
+        if args.command == "autopilot":
+            from .autopilot import run
+            return run(args, load_master(args.master))
+        if args.command == "queue":
+            from .autopilot import queue
+            return queue(args)
+        if args.command == "mark-submitted":
+            from .pipeline_store import init, manual_submitted
+            init(args.db)
+            if manual_submitted(args.db,args.job_id):
+                print("Recorded user-confirmed submission.")
+                return 0
+            print("Job ID not found or not prepared for manual confirmation.",file=sys.stderr)
+            return 1
         if args.command == "apply":
             return apply(args)
         if args.command == "batch":
@@ -195,6 +227,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         print("Application ID not found.", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("Agent stopped. In-flight submissions require receipt verification.",file=sys.stderr)
+        return 130
     except (OSError, ValueError, ValidationError, VerificationError, RuntimeError, sqlite3.Error, ImportError) as exc:
         # Pydantic's default includes source values. Suppress those for privacy.
         if isinstance(exc, ValidationError):
