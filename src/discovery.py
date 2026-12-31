@@ -11,7 +11,8 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .schemas import StrictModel, Line
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,8 +65,14 @@ class EmailAuthorization(StrictModel):
 
 
 class Settings(StrictModel):
-    locations: list[Literal["Pune", "Remote"]] = Field(default_factory=lambda: ["Pune", "Remote"], min_length=1)
-    roles: list[Literal["python", "fintech", "quant-dev", "quant-research", "execution", "market-maker", "quant-trader"]] = Field(min_length=1)
+    locations: list[Line] = Field(default_factory=lambda: ["Remote"], min_length=1, max_length=30)
+    remote_regions: list[Line] = Field(default_factory=list, max_length=30)
+    roles: list[Literal["python", "fintech", "quant-dev", "quant-research", "execution", "market-maker", "quant-trader"]] = Field(default_factory=list)
+    custom_titles: list[Line] = Field(default_factory=list, max_length=30)
+    target_level: Literal["entry-level", "any"] = "entry-level"
+    max_required_experience_years: int = Field(default=1, ge=0, le=30)
+    employment_types: list[Literal["full-time", "internship", "part-time", "contract"]] = Field(default_factory=lambda: ["full-time", "internship"], min_length=1)
+    timezone: Line = "UTC"
     min_match: int = Field(default=55, ge=0, le=100)
     min_required_match: int = Field(default=65, ge=0, le=100)
     daily_submission_limit: int = Field(default=20, ge=1, le=20)
@@ -73,6 +80,21 @@ class Settings(StrictModel):
     interval_minutes: int = Field(default=60, ge=15, le=1440)
     greenhouse_authorizations: list[GreenhouseAuthorization] = Field(default_factory=list)
     email_authorizations: list[EmailAuthorization] = Field(default_factory=list)
+
+    @field_validator("timezone")
+    @classmethod
+    def valid_timezone(cls, value):
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("Use a valid IANA timezone such as UTC or Europe/London") from None
+        return value
+
+    @model_validator(mode="after")
+    def at_least_one_target(self):
+        if not self.roles and not self.custom_titles:
+            raise ValueError("Select at least one role profile or custom job title")
+        return self
 
 
 class Job(StrictModel):
@@ -157,7 +179,7 @@ def request_json(url, *, data=None, headers=None):
 
 
 def load_sources(path=DEFAULT_SOURCES):
-    raw = json.loads(Path(path).read_text())
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, list) or not raw or len(raw) > 100:
         raise ValueError("Sources must be a list of 1–100 employer boards")
     sources = [Source.model_validate(entry) for entry in raw]
@@ -168,7 +190,12 @@ def load_sources(path=DEFAULT_SOURCES):
 
 def load_settings(path=None):
     selected = Path(path) if path else LOCAL_CONFIG if LOCAL_CONFIG.exists() else DEFAULT_CONFIG
-    return Settings.model_validate_json(selected.read_text())
+    raw = json.loads(selected.read_text(encoding="utf-8"))
+    # Preserve the original Pune/remote configuration created by older versions.
+    if isinstance(raw,dict) and "remote_regions" not in raw and any(str(v).casefold()=="pune" for v in raw.get("locations",[])):
+        raw["remote_regions"] = ["India"]
+        raw.setdefault("timezone","Asia/Kolkata")
+    return Settings.model_validate(raw)
 
 
 def fetch_jobs(source: Source, get=request_json):

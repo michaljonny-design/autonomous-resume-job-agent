@@ -14,7 +14,8 @@ from src.submission import Submission, ReviewRequired, greenhouse_form, email_ex
 from src.tracker import list_applications
 
 ROOT = Path(__file__).resolve().parents[1]
-SETTINGS = load_settings(ROOT / "config/autopilot.example.json")
+EXAMPLE_SETTINGS = load_settings(ROOT / "config/autopilot.example.json")
+SETTINGS = EXAMPLE_SETTINGS.model_copy(update={"locations":["Pune","Remote"],"remote_regions":["India"],"timezone":"Asia/Kolkata"})
 MASTER = MasterResume.model_validate_json((ROOT / "data/master_resume.json").read_text())
 SOURCE = Source(provider="greenhouse",board="fictional",company="Fictional Employer")
 AUTH = GreenhouseAuthorization(board="fictional",company="Fictional Employer",api_key_env="GREENHOUSE_FICTIONAL_API_KEY",first_name="Alex",last_name="Morgan")
@@ -33,7 +34,9 @@ def form(j, **kwargs):
 
 class DiscoveryTests(unittest.TestCase):
     def test_default_preferences(self):
-        self.assertEqual(SETTINGS.locations,["Pune","Remote"])
+        self.assertEqual(EXAMPLE_SETTINGS.locations,["Remote"])
+        self.assertEqual(EXAMPLE_SETTINGS.remote_regions,[])
+        self.assertEqual(EXAMPLE_SETTINGS.timezone,"UTC")
         self.assertEqual(SETTINGS.daily_submission_limit,20)
         self.assertEqual(len(SETTINGS.roles),7)
         self.assertFalse(SETTINGS.greenhouse_authorizations)

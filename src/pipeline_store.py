@@ -34,8 +34,8 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def day():
-    return datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+def day(tz="UTC"):
+    return datetime.now(ZoneInfo(tz)).date().isoformat()
 
 
 def sha(path):
@@ -113,7 +113,7 @@ def rows(db, *, states=None):
         return [dict(row) for row in conn.execute(query + " ORDER BY j.score DESC,j.updated_at DESC",args)]
 
 
-def claim_submit(db, key, limit, channel, allowed_fingerprint):
+def claim_submit(db, key, limit, channel, allowed_fingerprint, tz="UTC"):
     with connection(db) as conn:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("""SELECT j.*,a.status AS application_status FROM discovered_jobs j
@@ -126,9 +126,13 @@ def claim_submit(db, key, limit, channel, allowed_fingerprint):
         if conn.execute("SELECT 1 FROM applications WHERE lower(company)=lower(?) AND lower(role)=lower(?) AND id<>? AND status<>'withdrawn'",
                         (row["company"],row["title"],row["application_id"])).fetchone():
             return False
-        if conn.execute("SELECT count(*) FROM submission_attempts WHERE local_day=?", (day(),)).fetchone()[0] >= limit:
+        # Count against the configured calendar day using UTC timestamps; changing
+        # timezone does not bypass counting existing attempts within this day.
+        local_now=datetime.now(ZoneInfo(tz))
+        midnight=local_now.replace(hour=0,minute=0,second=0,microsecond=0).astimezone(timezone.utc).isoformat()
+        if conn.execute("SELECT count(*) FROM submission_attempts WHERE started_at>=?", (midnight,)).fetchone()[0] >= limit:
             return False
-        conn.execute("INSERT INTO submission_attempts VALUES(?,?,?,?,?,?)",(key,now(),day(),channel,"submitting","Claimed before network send"))
+        conn.execute("INSERT INTO submission_attempts VALUES(?,?,?,?,?,?)",(key,now(),local_now.date().isoformat(),channel,"submitting","Claimed before network send"))
         conn.execute("UPDATE discovered_jobs SET status='submitting',reason=?,updated_at=? WHERE job_key=?",("External submission in progress",now(),key))
         event(conn,key,"submitting",channel)
         return True

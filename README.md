@@ -1,88 +1,84 @@
 # Autonomous Resume & Job Tracking Agent
 
-Local-first, evidence-constrained resume tailoring for Python, FinTech, and
-Quant roles. Each final claim is bound to the master resume. No unsupported
-skills, fake metrics, or invented work history are permitted.
+A local-first Python application for discovering jobs, matching requirements against a truthful master resume, generating job-specific resumes, and tracking applications. It is designed around Python, FinTech and Quant career paths, with support for custom job titles and manual tailoring for any role.
 
-## Quick start (macOS / Linux, Python 3.11+)
+**No required API subscription.** Offline tailoring and public employer feeds work without a model API key. Nothing is submitted by default.
 
-    python3 -m venv .venv
-    source .venv/bin/activate
-    python -m pip install -r requirements.txt
-    python -m unittest discover -s tests -v
+## Quick start — clone or download
 
-If you use uv: use uv venv --python 3.11, activate the environment, and use
-uv pip install -r requirements.txt.
+**Requirements:** Python 3.11 or newer and internet access for the initial installation. Git is optional.
 
-### Personal setup
+Clone the repository:
 
-Save your **verified, private** structured resume as
-data/master_resume.local.json. The personal bundle already includes this file.
-It is ignored by Git intentionally. Copy it to this location after cloning
-the repository. The sample data/master_resume.json is fictional and is used
-only with an explicit --master argument.
+```bash
+git clone https://github.com/michaljonny-design/autonomous-resume-job-agent.git
+cd autonomous-resume-job-agent
+```
 
-The default CLI refuses to proceed if the personal master is missing; this
-prevents accidentally using fictional details in a real application.
+Or select **Code → Download ZIP** on GitHub, extract it, and open a terminal in the extracted folder.
 
-### Assess role readiness (no application or write)
+### macOS / Linux
 
-    python -m src.main profiles
-    python -m src.main assess
-    python -m src.main assess --profile quant-dev
-    python -m src.main assess --jd data/sample_jds/fintech.txt --role "FinTech Engineer"
+```bash
+python3 scripts/setup.py --demo
+```
 
-The seven role baselines are illustrative, not actual job postings. They do
-not predict recruitment or assess years of experience. Each role profiles
-its own required/preferred skills. Assessment is read-only.
+### Windows (PowerShell)
 
-### Prepare a tailored resume from an actual JD
+```powershell
+py -3.11 scripts/setup.py --demo
+```
 
-Save the employer's job description in a local text file (for privacy, use
-private_jobs/). Then run:
+The cross-platform bootstrap creates a local `.venv`, installs the requirements, and runs a **fictional, offline demonstration**. No accounts, personal resume or model credentials are needed. The demo creates a PDF (when available), Markdown, HTML, verification audit and separate demonstration SQLite database under `output/demo/`. It never discovers or submits real applications.
 
-    python -m src.main apply --jd private_jobs/jd.txt --company "Employer" --role "Python Backend Developer"
+Use Python 3.11+ on your machine; if Windows has a different supported Python version, use the corresponding `py -3.12` (or `python`) command.
 
-For a large master resume with many projects, add --compact to render up to
-3 relevance-ranked projects and 15 ranked skills. All source facts are
-verified first and the complete master-backed tailored object, rendered
-selection, and omitted IDs remain in the private audit. Override the
-limits with --max-projects and --max-skills. This is a rendering choice;
-nothing is removed from the master and match scores still describe the
-full master, not the shorter exported skill list. Review the compact result
-against the specific job before sending.
+### Create your personal workspace
 
-Add --profile python, fintech, quant-dev, quant-research, execution,
-market-maker, or quant-trader to override automatic title-based selection.
+After the demo, run the guided setup. You can also install and configure in one command using `python3 scripts/setup.py --init` (macOS/Linux) or `py -3.11 scripts/setup.py --init` (Windows).
 
-The role profile guides prioritization of source-supported skills and projects.
-The displayed match score is based on the supplied job description, not the
-profile baseline. The job description is never evidence of a skill.
+| Action | macOS/Linux | Windows PowerShell |
+|---|---|---|
+| First-time setup | `.venv/bin/python -m src.main init` | `.venv\Scripts\python.exe -m src.main init` |
+| Validate | `.venv/bin/python -m src.main validate` | `.venv\Scripts\python.exe -m src.main validate` |
+| Change preferences | `.venv/bin/python -m src.main configure` | `.venv\Scripts\python.exe -m src.main configure` |
+| Discover and prepare | `.venv/bin/python -m src.main autopilot` | `.venv\Scripts\python.exe -m src.main autopilot` |
+| Review jobs | `.venv/bin/python -m src.main queue` | `.venv\Scripts\python.exe -m src.main queue` |
 
-For a fictional demonstration (optional):
+The setup asks for your actual contact information, skills and skill qualifiers, education, projects, work or independent experience, certifications, and search preferences. Optional unknown facts can be left blank. Confirm the source facts before they are saved. Existing files are never overwritten by `init`.
 
-    python -m src.main apply --master data/master_resume.json --jd data/sample_jd.txt --company "Acme Corp" --role "Python Intern"
+**Already have a structured resume?** Import a verified JSON or YAML file:
 
-### Batch prepare jobs
+```bash
+python -m src.main init --import-master /path/to/your-master.json
+```
 
-Create a private JSON manifest like data/sample_jobs.json. Each entry has
-company, role, jd (path relative to the manifest), and optional profile.
-Data/sample_jobs.json and the seven sample_jds are illustrative fixtures,
-not real vacancies. Do not treat demo database entries as actual applications.
+Activate the virtual environment first for commands using plain `python`: `source .venv/bin/activate` on macOS/Linux, or `.\.venv\Scripts\Activate.ps1` in PowerShell. Activation is optional if you use the full interpreter paths above. See [master resume schema](data/master_resume.json) for a fictional example; never use fictional details for a real application. A PDF or DOCX can be used as a reference while entering verified facts in the wizard; it is not automatically parsed or interpreted as proof of facts.
 
-    python -m src.main batch --jobs private_jobs/jobs.json
-    python -m src.main list
-    python -m src.main list --json
-    python -m src.main status --id YOUR_APPLICATION_ID --status submitted
+Your files stay locally under ignored paths:
 
-Batch validates the manifest and deduplicates identical jobs in the same run.
-Each successfully prepared entry is logged independently; it does not send
-anything to employers. A subsequent run can intentionally create a revised
-application.
+* `data/master_resume.local.json` — your source resume
+* `data/private/autopilot.local.json` — your search preferences and authorized channel allowlists
+* `output/` — generated resumes, private audits and SQLite database
+* `.env` — optional model/provider credentials, not needed for offline mode
 
-### Role profiles
+The sample resume and sample job descriptions in Git are entirely fictional. Never add your actual resume, credentials, applications or exports to Git, even in a private fork. Do not force-add them. The setup refuses to overwrite your master on subsequent runs.
 
-| Profile | Target |
+## How it works
+
+1. **Discover:** read public published openings from official employer Greenhouse, Lever and Ashby APIs.
+2. **Screen:** compare role, location, employment type, experience requirements and keyword coverage; uncertain eligibility goes to review.
+3. **Tailor:** prioritize relevant source-supported skills, projects and bullets using a deterministic offline selector or optional constrained model plan.
+4. **Verify:** every bullet is traceable to a source ID; no unsupported skills, invented work history, fake metrics or qualifications.
+5. **Render:** ATS-oriented single-column PDF, Markdown, HTML and private source/evidence audit.
+6. **Track:** durable SQLite discovery, screening, artifact history, deduplication and application statuses.
+7. **Submit, optionally:** only through an explicitly authorized employer channel, after fresh form, artifact and eligibility checks.
+
+## Configure your search
+
+Run `python -m src.main configure` anytime. It updates your private preferences and preserves any existing authorized channel settings. The public example in `config/autopilot.example.json` is a generic starting point, **not a requirement to use any particular location**. Specify your own cities/countries plus `Remote` as appropriate. Confirm actual remote-work regions; unclear eligibility goes to the review queue.
+
+| Profile | Target role |
 |---|---|
 | python | Python backend developer |
 | fintech | FinTech software engineer |
@@ -92,161 +88,79 @@ application.
 | market-maker | Options market maker |
 | quant-trader | Quantitative trader |
 
-Profiles contain role-relevant keyword baselines; actual JDs take precedence.
-Finance/trading keywords and programming skills are separate: mathematical
-probability scores from a medical demo do not imply trading experience.
+You can choose built-in profiles, custom job title keywords (such as `Data Analyst`), or both. Choose entry-level or any seniority, the maximum stated years of required experience to include, desired employment types, remote regions, time zone, match thresholds, submission ceiling and polling interval. These are preferences, not evidence of your qualifications. Senior roles, ambiguous contract/part-time terms, positive experience requirements, unsupported requirements and other unresolved qualifications are still reviewed manually.
 
-## Optional model
+The starter registry in `config/job_sources.json` contains curated technology, FinTech and quantitative trading employer boards, with an India-oriented selection. It is **not** comprehensive worldwide search coverage. Add other verified employer boards using the following format:
 
-    cp .env.example .env
-
-Set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY in .env, then add --mode llm to
-the apply or batch command. The HTTP client uses an OpenAI-compatible
-/chat/completions endpoint; remote endpoints require HTTPS, and HTTP is
-allowed only for localhost. Offline mode is the default and needs no key.
-
-The model receives recognized keywords, role profile, allowed source skill
-strings and approved bullet choices, not contact or education fields.
-Source bullets may themselves contain private information: use offline mode
-if they must remain local. The model selects from an enumerated plan only.
-Invalid output or provider failure falls back safely to the verified offline
-plan. Model tests use simulated provider responses; a live remote call
-requires your provider credentials.
-
-## Evidence and guardrails
-
-- Strict Pydantic models with globally unique IDs.
-- Every bullet comes from the master, with bounded meaning-preserving lead
-  verb variants and exact evidence checks.
-- Full skill list, labels and proficiency qualifiers are retained, including
-  project-scoped skills. The summary draws from source facts and highlighted
-  skills only. Old career-objective text can be stored separately in the source
-  without forcing it onto resumes for different roles.
-- Education, certificates, strengths, project roles and technology claims
-  must match source metadata; unsupported changes fail closed.
-- No arbitrary LLM-authored text reaches the final resume.
-- The verifier rejects invented tools, metrics, experience, malformed IDs,
-  cross-project skill borrowing, and tampered qualifications.
-- The renderer independently checks the verified object before exporting.
-- The audit JSON stores master fingerprint, source reference if supplied,
-  original career objective, role profile, gap analysis, and every source
-  bullet/variant pair.
-
-Only explicitly declared source skills count toward the match score; distinct
-concepts such as Java and JavaScript, and Git and GitHub, are not inferred.
-The overall score is matched required plus matched preferred divided by all
-unique detected required plus preferred terms. Required coverage is separate.
-A score of N/A means no recognized requirements. The extraction is heuristic;
-job-specific nuance, alternative qualifications, years of experience, and
-context must be reviewed manually. Skill presence is not proof of proficiency.
-The agent cannot independently verify real-world truth of a master resume.
-
-## Files and tracker
-
-Every apply creates a new application folder under output/:
-
-- resume.md (editable Markdown; Jinja2 if installed, built-in simple fallback)
-- resume.html (print-friendly single-column HTML)
-- resume.pdf (ReportLab; optional, use --require-pdf to require it)
-- audit.json (private source trace, not for employer submission)
-
-SQLite default: output/applications.sqlite3. Each entry stores company,
-role, role profile, scores, status, export paths, master fingerprint and
-timestamps. Status values: prepared, submitted, interview, offer, rejected,
-withdrawn. Status changes are manual. No automatic application submission.
-
-The personal resume, private job descriptions, audit outputs, tracker,
-credentials and generated personal examples are ignored in Git even when
-the repository is private. Never force-add them. Use a separate private
-local backup. The downloadable personalized bundle includes verified
-personal examples for review. Its demo tracker is a snapshot; new local
-runs create current machine-specific paths.
-
-## Tests
-
-    python -m unittest discover -s tests -v
-
-Tests cover role classification, profile/actual-JD score separation, skill
-qualifiers, missing skills, valid and adversarial model plans, provenance,
-PDF fallback, batch preparation and SQLite tracking. The test suite uses
-fictional source data and runs without provider credentials. Use GitHub
-Actions CI to run the same tests on Python 3.11 and 3.12.
-
-PDF is text-based for ATS parsing. For scripts beyond the default font
-coverage, set RESUME_FONT_REGULAR and RESUME_FONT_BOLD to custom TrueType
-font paths and inspect the exported PDF.
-
-## Autonomous job agent (Pune + remote)
-
-The existing manual commands remain available. Autopilot continuously discovers
-published openings from official employer Greenhouse, Lever and Ashby feeds.
-The starter board registry in `config/job_sources.json` includes technology,
-FinTech and quantitative trading employers; it is not a comprehensive search of
-every job platform. Edit or supply `--sources` with additional verified employer
-board tokens. No LinkedIn/Naukri scraping, applicant credentials, CAPTCHA bypass,
-or invented application answers are used. A board's presence is not an endorsement
-or evidence of a current matching vacancy.
-
-### Run on macOS (Python 3.11+)
-
-```bash
-git pull
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-# Put your own private master at data/master_resume.local.json.
-python -m src.main autopilot                     # one live discovery + verified preparation pass
-python -m src.main queue                         # review links, PDFs, reasons and IDs
-python -m src.main queue --all --json            # all discovered openings, including filtered ones
-python -m src.main autopilot --watch             # repeat hourly while this Mac is awake
+```json
+[
+  {
+    "provider": "greenhouse",
+    "board": "your-verified-employer-board-token",
+    "company": "Employer Name",
+    "domain": "technology"
+  }
+]
 ```
 
-By default, Pune and remote roles are targeted. Remote outside India is filtered
-when clearly restricted; unclear eligibility goes to review. Entry-level
-full-time roles and internships are the priority. Role selection covers Python
-backend/development, FinTech engineering, quant development/research, algorithmic
-execution, market making and quantitative trading. The skill match is a
-heuristic, not a claim of suitability; missing required skills, unclear
-qualifications or unverified professional experience can prevent automatic
-submission. Personal trading is not counted as salaried trading or software
-employment. JD wording is untrusted data. The default offline selector is
-deterministic and needs no API key. Optional `--mode llm` uses the existing
-evidence-constrained plan and falls back to offline mode.
-
-The agent generates compact PDF, Markdown, HTML and a private full provenance
-audit. No CV is submitted without a valid PDF and verification. SQLite stores
-every unique discovered opening, canonical application links, screening reason,
-profile, match scores, timestamps, artifact checksums, status, application
-record ID and submission attempt history. The application table also supports
-tracking interview/offer/rejected/withdrawn via the existing `status` command.
-
-### Enable authorized external submissions (optional)
-
-**Read-only discovery is immediately operational. True automatic submission is
-only possible with a supported, explicitly authorized employer channel.**
-The Greenhouse Job Board API requires an employer-issued credential for POST;
-public listings do not provide it. Most hosted ATS forms remain a review/manual
-task. Never use a guessed key or a scraped applicant endpoint. By default all
-submission allowlists are empty.
+Save your custom registry as `data/private/job_sources.local.json` and pass:
 
 ```bash
-mkdir -p data/private
-cp config/autopilot.example.json data/private/autopilot.local.json
-cp .env.example .env   # only if you don't already have a .env
+python -m src.main autopilot --sources data/private/job_sources.local.json
 ```
 
-Set only authorized channels in the private config. Example (fictional values,
-not usable credentials):
+Allowed providers: `greenhouse`, `lever`, `ashby`. Domain: `technology`, `fintech`, `quant`. Use actual employer-published board identifiers; fake example tokens above will not work. No scraping of login-gated job boards, CAPTCHA handling or guessed applicant endpoints is implemented.
+
+## Run and track
+
+```bash
+python -m src.main autopilot                 # one prepare-only discovery pass
+python -m src.main autopilot --watch         # repeat at configured interval
+python -m src.main queue                     # review links, reasons, PDF paths and job IDs
+python -m src.main queue --all --json         # include filtered/submitted jobs
+python -m src.main list                      # application ledger
+python -m src.main list --json
+```
+
+After actually submitting through an employer website, record it using the job ID shown by `queue`:
+
+```bash
+python -m src.main mark-submitted --job-id FULL_JOB_ID
+```
+
+Update later recruitment status with the application ID shown by `list`:
+
+```bash
+python -m src.main status --id APPLICATION_ID --status interview
+```
+
+Statuses: prepared, submitted, interview, offer, rejected, withdrawn. Discovery rows also distinguish filtered, review, preparing, submitting, uncertain and failed. The score measures recognized keyword overlap, not probability of getting hired. The source must be truthful; the verifier cannot independently validate real-world employment or qualifications. Personal/academic/independent activity is not counted as professional employment.
+
+### Tailor from a specific job description
+
+Save a job description privately (for example, `private_jobs/jd.txt`) and run:
+
+```bash
+python -m src.main apply --jd private_jobs/jd.txt --company "Employer" --role "Python Backend Developer" --compact
+python -m src.main assess --jd private_jobs/jd.txt --role "Python Backend Developer"
+python -m src.main profiles
+python -m src.main assess --profile quant-dev
+```
+
+The role profile guides relevance ranking, but job descriptions never provide evidence about the applicant. `--compact` exports up to 3 ranked projects and 15 ranked skills; full evidence is retained in the audit. Override with `--max-projects` or `--max-skills`. Use `--require-pdf` to fail rather than log without a PDF. Batch preparation uses a private JSON manifest like `data/sample_jobs.json`.
+
+### Optional model provider
+
+Copy `.env.example` to `.env` only if you need optional credentials. Set `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY`, then add `--mode llm`. The OpenAI-compatible HTTP client uses `/chat/completions` over HTTPS or local loopback HTTP. The model sees only the constrained selection context and source bullets/skills. Source text may contain private details, so keep offline mode if those must remain local. Invalid output or provider failures fall back safely to deterministic verified tailoring. Provider charges may apply.
+
+## Optional authorized submissions
+
+**Default: no automatic submissions.** Public listing APIs do not generally grant an applicant permission to submit. Hosted application forms remain manual tasks. Both `--submit` and an individually configured authorized channel are required.
+
+Edit the ignored `data/private/autopilot.local.json`. Credential examples are fictional; never copy personal credentials to Git. For example, add the following arrays to the existing preference object:
 
 ```json
 {
-  "locations": ["Pune", "Remote"],
-  "roles": ["python", "fintech", "quant-dev", "quant-research", "execution", "market-maker", "quant-trader"],
-  "min_match": 55,
-  "min_required_match": 65,
-  "daily_submission_limit": 20,
-  "max_preparations_per_run": 30,
-  "interval_minutes": 60,
   "greenhouse_authorizations": [
     {
       "board": "authorized-employer-board",
@@ -257,73 +171,59 @@ not usable credentials):
     }
   ],
   "email_authorizations": [
-    {"company": "Employer Who Accepts Email Applications", "address": "careers@example.invalid"}
+    {
+      "company": "Employer Who Accepts Email Applications",
+      "address": "careers@example.invalid"
+    }
   ]
 }
 ```
 
-* Greenhouse: the exact employer board and company must be explicitly
-  allowlisted and the employer must have authorized the use of its Job Board
-  API key. Set the named key in the ignored `.env`. A fresh
-  `questions=true` response is validated before sending. Required custom
-  questions, demographic or compliance forms, location questions, or consent
-  choices require manual review. Source-backed names, email, phone (if
-  published by the form and available), and the verified PDF are the only
-  submitted fields.
-* Email: only a verified employer listing that explicitly instructs applicants
-  to send a resume/application to the **exact** allowlisted address is eligible.
-  Configure `JOB_SMTP_HOST`, `JOB_SMTP_PORT` (465 or 587), `JOB_SMTP_USER`
-  (must equal your master resume email), and `JOB_SMTP_PASSWORD` with your
-  provider's authorized app credential. No emails are sent to addresses merely
-  mentioned as contacts, support or accommodations. An accepted SMTP message is
-  logged as sent, not as employer-confirmed receipt. No LLM-written claims.
-* Even when enabled, automatic submission is restricted to eligible listings,
-  with no unverified professional experience or unresolved required questions.
-  A conservative screening rule can intentionally defer a good match to review.
-  Maximum 20 automatic submission attempts per India calendar day. This is a
-  ceiling, not a target. Dedupe and a durable claim happen **before** transmission.
-  Changed postings or masters, invalid/tampered artifacts and existing
-  ambiguous manual applications block a send. A timeout/non-confirmation is
-  `uncertain`, never blindly retried. A stopped process may leave an in-flight
-  row `submitting`; verify the employer or email receipt before taking action.
+* **Greenhouse:** only an employer-issued, explicitly authorized Job Board API key may be used. Store it in `.env` under the exact named variable. Required custom fields, demographic questions, location questions or consent choices require review. Only verified contact fields and resume PDF can be sent.
+* **Email:** only a published instruction to send a resume/application to the exact, allowlisted employer email address is accepted. Configure `JOB_SMTP_HOST`, `JOB_SMTP_PORT` (465 or 587), `JOB_SMTP_USER` (your confirmed master email) and `JOB_SMTP_PASSWORD` with your authorized provider credential. SMTP acceptance is recorded as sent, not as employer receipt.
+* **Guardrails:** 20 attempts per configured local calendar day maximum, with lower user limits supported. A durable database claim happens before network transmission. Changed job/master data, tampered artifacts, existing duplicate applications and missing authorization block submission. Unconfirmed sends are marked uncertain and never blindly retried. Verify actual receipt before manual confirmation.
 
 ```bash
-python -m src.main autopilot --submit            # one pass; only authorized eligible channels
-python -m src.main autopilot --submit --watch    # continuously while host is awake
-python -m src.main queue
-# After actually submitting through the employer site, record it:
-python -m src.main mark-submitted --job-id FULL_JOB_ID
-python -m src.main list
-python -m src.main status --id APPLICATION_ID --status interview
+python -m src.main autopilot --submit
+python -m src.main autopilot --submit --watch
 ```
 
-Only mark submitted after manual submission/confirmed receipt, never while that
-job is actively being sent. `queue` provides the job ID; `list` provides the
-application ID used for interview/offer/rejected updates. Status updates after
-sending are manual: no inbox monitoring or employer account access is implied.
-If an old job is edited, the queue keeps the previous audit and flags it for
-review instead of reusing an outdated resume. Keep the same SQLite database
-path across runs to preserve deduplication; do not copy it while the process is
-running. Review `submitting` and `uncertain` statuses manually.
-
-The agent runs locally: it cannot run when the computer is switched off,
-asleep, or the process is stopped. To stop `--watch`, press Ctrl-C. To run in
-a macOS user background job, use the optional LaunchAgent installer:
+The local process only runs while the computer is awake. Stop `--watch` with Ctrl+C. The optional macOS LaunchAgent installs an hourly background prepare-only run:
 
 ```bash
-bash scripts/install_autopilot_macos.sh           # prepare-only every hour
-# only after completing authorization settings:
+bash scripts/install_autopilot_macos.sh
+# Only after authorizing eligible channels:
 bash scripts/install_autopilot_macos.sh --submit
 bash scripts/uninstall_autopilot_macos.sh
 ```
 
-Private master, generated resumes, application DB and auth configuration stay
-under ignored paths. Never commit `.env`, local master, application logs or
-other personal data. Employer API access, actual external email delivery,
-portal submissions and hiring decisions depend on third parties; tests use
-fake employers and simulated acknowledgments only.
+On Windows/Linux use the foreground `--watch` command or your own OS scheduler. This does not run in GitHub Actions or automatically on GitHub. The CI workflow uses only fictional fixtures; it cannot access your local resume or submit on your behalf.
 
-Official API references:
-* Greenhouse: https://docs.greenhouse.io/job-board
-* Lever: https://github.com/lever/postings-api
-* Ashby: https://developers.ashbyhq.com/docs/public-job-posting-api
+## Files and validation
+
+| Path | Purpose |
+|---|---|
+| `src/` | Discovery, screening, schemas, tailoring, verifier, renderer, tracker, CLI |
+| `config/` | Generic search preference and employer-feed examples |
+| `data/` | Fictional resume and job fixtures; ignored private files when configured |
+| `scripts/` | Cross-platform installation and optional macOS scheduling |
+| `templates/` | Resume rendering template |
+| `tests/` | Offline regression tests with fictional data |
+| `output/` | Local-only exports and application tracker |
+
+Run the test suite after installation:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The renderer uses ReportLab for text-based PDF output and has Markdown/HTML fallback. For scripts beyond default font coverage, configure `RESUME_FONT_REGULAR` and `RESUME_FONT_BOLD` with appropriate TrueType font files and inspect the generated PDF. Do not send the private audit to employers. Maintain the same database across runs to deduplicate; back it up only while the agent is stopped.
+
+Official supported API documentation:
+* [Greenhouse Job Board API](https://docs.greenhouse.io/job-board)
+* [Lever postings API](https://github.com/lever/postings-api)
+* [Ashby public job posting API](https://developers.ashbyhq.com/docs/public-job-posting-api)
+
+## License
+
+MIT. See [LICENSE](LICENSE). External employer APIs and services remain subject to their own terms. Use only data and submission credentials you are authorized to access.

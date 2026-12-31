@@ -56,7 +56,7 @@ def run_cycle(master, settings, sources, db, output_dir, mode="offline", submit=
             current[key]=(job,fit)
     # Rank by coverage; limit preparation work per run without discarding the remainder.
     pending = store.rows(db,states=("discovered",))
-    pending.sort(key=lambda r: (bool(ENTRY.search(r["title"])),bool(r["auto_eligible"]),r["score"] if r["score"] is not None else -1),reverse=True)
+    pending.sort(key=lambda r: (bool(ENTRY.search(r["title"])) if settings.target_level=="entry-level" else True,bool(r["auto_eligible"]),r["score"] if r["score"] is not None else -1),reverse=True)
     for row in pending:
         if stats["prepared"] >= settings.max_preparations_per_run:
             break
@@ -101,7 +101,7 @@ def run_cycle(master, settings, sources, db, output_dir, mode="offline", submit=
             pdf,audit = Path(row["pdf_path"]),Path(row["audit_path"])
             if store.sha(pdf) != row["pdf_sha256"] or store.sha(audit) != row["audit_sha256"]:
                 raise ReviewRequired("Prepared artifact checksum mismatch")
-            record = json.loads(audit.read_text())
+            record = json.loads(audit.read_text(encoding="utf-8"))
             verify_prepared_record(master,record)
             channel = prepare_channel(job,master,settings,pdf)
         except ReviewRequired as exc:
@@ -110,7 +110,7 @@ def run_cycle(master, settings, sources, db, output_dir, mode="offline", submit=
         except Exception as exc:
             store.set_state(db,key,"review","Preflight failed: "+type(exc).__name__)
             continue
-        if not store.claim_submit(db,key,settings.daily_submission_limit,channel.channel,job.fingerprint):
+        if not store.claim_submit(db,key,settings.daily_submission_limit,channel.channel,job.fingerprint,settings.timezone):
             # No send if cap reached, existing manual app, another process or prior attempt.
             continue
         try:

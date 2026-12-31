@@ -25,7 +25,7 @@ LOCAL_MASTER = ROOT / 'data' / 'master_resume.local.json'
 
 def load_master(path: Path) -> MasterResume:
     if path == LOCAL_MASTER and not path.is_file():
-        raise ValueError('Personal master missing. Save it as data/master_resume.local.json or pass --master data/master_resume.json for the fictional demo.')
+        raise ValueError("Personal master missing. Run 'python -m src.main init' or use 'demo' for fictional data.")
     raw = path.read_text(encoding="utf-8")
     if path.suffix.lower() in {".yaml", ".yml"}:
         import yaml
@@ -88,6 +88,14 @@ def _compact_options(parser):
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evidence-constrained resume tailoring and local job tracker.")
     sub = parser.add_subparsers(dest="command", required=True)
+    from .discovery import LOCAL_CONFIG
+    p = sub.add_parser("init", help="Create your own private master and search preferences via guided prompts.")
+    p.add_argument("--import-master", type=Path, help="Import an already verified structured JSON/YAML master instead of entering facts.")
+    p = sub.add_parser("configure", help="Change private search preferences; preserves existing authorizations.")
+    p = sub.add_parser("validate", help="Validate master resume and search settings locally without network access.")
+    p.add_argument("--master", type=Path, default=LOCAL_MASTER)
+    p.add_argument("--config", type=Path)
+    p = sub.add_parser("demo", help="Run a fictional offline demonstration in a new isolated output folder.")
     p = sub.add_parser("apply", help="Prepare a tailored resume and track the application locally.")
     p.add_argument("--jd", required=True, type=Path)
     p.add_argument("--company", required=True)
@@ -147,6 +155,28 @@ def main(argv: list[str] | None = None) -> int:
         from dotenv import load_dotenv
         load_dotenv(ROOT / ".env", override=False)
         args = build_parser().parse_args(argv)
+        if args.command == "init":
+            from .onboarding import initialize
+            from .discovery import LOCAL_CONFIG
+            return initialize(LOCAL_MASTER,LOCAL_CONFIG,args.import_master)
+        if args.command == "configure":
+            from .onboarding import configure
+            from .discovery import LOCAL_CONFIG
+            return configure(LOCAL_CONFIG)
+        if args.command == "validate":
+            from .discovery import load_settings
+            master=load_master(args.master)
+            settings=load_settings(args.config)
+            print(f"Validated {len(master.skills)} source skills, {len(master.projects)} projects, {len(master.experience)} experience entries.")
+            print("Search settings valid. No applications sent.")
+            return 0
+        if args.command == "demo":
+            dest=ROOT / "output" / "demo" / uuid4().hex[:12]
+            print("FICTIONAL OFFLINE DEMO — no real applications or network calls.")
+            demo=SimpleNamespace(master=ROOT / "data" / "master_resume.json",jd=ROOT / "data" / "sample_jd.txt",
+                company="Acme Corp (fictional)",role="Python Intern",profile="python",output_dir=dest,db=dest/"demo.sqlite3",
+                mode="offline",require_pdf=False,compact=True,max_projects=None,max_skills=None)
+            return apply(demo)
         if args.command == "autopilot":
             from .autopilot import run
             return run(args, load_master(args.master))
@@ -226,6 +256,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Updated {args.id} to {args.status}.")
             return 0
         print("Application ID not found.", file=sys.stderr)
+        return 1
+    except EOFError:
+        print("Input ended. Run the guided setup in an interactive terminal.",file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("Agent stopped. In-flight submissions require receipt verification.",file=sys.stderr)

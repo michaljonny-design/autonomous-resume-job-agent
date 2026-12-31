@@ -15,3 +15,20 @@ personal_examples/
 private_jobs/
 *.pem
 *.key
+# Local setup artifacts and editor/OS files
+.env.*
+!.env.example
+*.local.json
+*.local.yaml
+*.local.yml
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+.DS_Store
+Thumbs.db
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
