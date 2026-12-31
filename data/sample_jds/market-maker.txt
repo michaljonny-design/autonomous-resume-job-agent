@@ -1,0 +1,13 @@
+Required skills:
+- Options pricing
+- Options Greeks
+- Derivatives
+- Probability
+- Risk management
+- Financial markets
+Preferred skills:
+- Python
+- Black-Scholes
+- Market making
+- Statistics
+- C++

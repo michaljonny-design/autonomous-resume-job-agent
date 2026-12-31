@@ -1,0 +1,5 @@
+[
+  {"company": "Illustrative Python employer", "role": "Python Backend Developer", "jd": "sample_jds/python.txt", "profile": "python"},
+  {"company": "Illustrative FinTech employer", "role": "FinTech Software Engineer", "jd": "sample_jds/fintech.txt", "profile": "fintech"},
+  {"company": "Illustrative Quant employer", "role": "Quantitative Developer", "jd": "sample_jds/quant-dev.txt", "profile": "quant-dev"}
+]

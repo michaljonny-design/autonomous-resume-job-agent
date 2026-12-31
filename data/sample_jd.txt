@@ -1,0 +1,14 @@
+Python / Backend Developer Intern
+
+We are looking for an intern to build and maintain backend services.
+
+Required skills:
+- Python and FastAPI
+- REST APIs, SQL and PostgreSQL
+- Git
+- Pytest
+
+Preferred skills:
+- Docker
+- Redis
+- Pandas

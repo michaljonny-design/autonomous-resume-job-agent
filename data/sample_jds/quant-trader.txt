@@ -1,0 +1,13 @@
+Required skills:
+- Python
+- Probability
+- Statistics
+- Financial markets
+- Backtesting
+- Risk management
+Preferred skills:
+- NumPy
+- Pandas
+- Market microstructure
+- Algorithmic trading
+- Time series

@@ -1,0 +1,35 @@
+{
+  "contact": {
+    "name": "Alex Morgan",
+    "email": "alex.morgan@example.com",
+    "location": "Pune, India",
+    "links": []
+  },
+  "summary": "MCA student with hands-on academic and personal software development experience.",
+  "skills": ["Python", "FastAPI", "SQL", "SQLite", "PostgreSQL", "Pandas", "NumPy", "Git", "REST APIs", "Pytest"],
+  "education": [
+    {"degree": "Master of Computer Applications (MCA)", "institution": "Example Institute of Technology", "dates": "2025 - Present"},
+    {"degree": "Bachelor of Computer Applications (BCA)", "institution": "Example College", "dates": "2022 - 2025"}
+  ],
+  "projects": [
+    {
+      "id": "trade-journal",
+      "name": "Trade Journal API",
+      "bullets": [
+        {"id": "trade-api", "text": "Developed REST APIs using Python and FastAPI to record and retrieve trading journal entries."},
+        {"id": "trade-db", "text": "Created a PostgreSQL schema and SQL queries for trade history and performance records."},
+        {"id": "trade-tests", "text": "Wrote Pytest tests covering API request validation and database query behavior."}
+      ]
+    },
+    {
+      "id": "portfolio-analytics",
+      "name": "Portfolio Analytics",
+      "bullets": [
+        {"id": "portfolio-data", "text": "Used Pandas and NumPy to calculate portfolio returns from historical price data."},
+        {"id": "portfolio-store", "text": "Created a SQLite database to store imported records."},
+        {"id": "portfolio-git", "text": "Used Git to maintain version history for the project."}
+      ]
+    }
+  ],
+  "experience": []
+}

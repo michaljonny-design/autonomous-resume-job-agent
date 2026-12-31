@@ -1,0 +1,13 @@
+Required skills:
+- Python
+- Django
+- REST APIs
+- SQL
+- Git
+- Unit testing
+Preferred skills:
+- FastAPI
+- PostgreSQL
+- Docker
+- Pytest
+- CI/CD

@@ -1,0 +1,15 @@
+Required skills:
+- Python
+- NumPy
+- Pandas
+- Data structures
+- Algorithms
+- SQL
+- Statistics
+Preferred skills:
+- C++
+- Market data
+- Order book
+- Backtesting
+- Asyncio
+- WebSockets

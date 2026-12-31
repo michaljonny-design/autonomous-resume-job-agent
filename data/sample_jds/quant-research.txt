@@ -1,0 +1,14 @@
+Required skills:
+- Python
+- Statistics
+- Probability
+- Linear algebra
+- NumPy
+- Pandas
+- Backtesting
+Preferred skills:
+- Time series
+- Machine learning
+- Portfolio optimization
+- Monte Carlo simulation
+- Financial markets

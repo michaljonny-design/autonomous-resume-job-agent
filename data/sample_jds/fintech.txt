@@ -1,0 +1,14 @@
+Required skills:
+- Python
+- SQL
+- REST APIs
+- Relational databases
+- Authentication
+- Git
+Preferred skills:
+- FastAPI
+- PostgreSQL
+- Payments
+- Financial reconciliation
+- Docker
+- Risk management

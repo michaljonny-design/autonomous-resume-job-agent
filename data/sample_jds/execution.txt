@@ -1,0 +1,14 @@
+Required skills:
+- Python
+- Financial markets
+- Market microstructure
+- Order book
+- Execution algorithms
+- Risk management
+Preferred skills:
+- Market data
+- Fix protocol
+- Transaction cost analysis
+- NumPy
+- Pandas
+- Backtesting
