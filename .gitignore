@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+output/
+*.sqlite3
+*.sqlite3-*
+# Private resume and generated materials: keep out of all Git history.
+data/master_resume.local.json
+data/master_resume.local.yaml
+data/master_resume.local.yml
+data/private/
+personal_examples/
+private_jobs/
+*.pem
+*.key
