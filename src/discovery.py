@@ -5,6 +5,8 @@ import hashlib
 import html
 import json
 import re
+import time
+import os
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
@@ -24,7 +26,7 @@ EMAIL = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{
 
 
 class Source(StrictModel):
-    provider: Literal["greenhouse", "lever", "ashby"]
+    provider: Literal["greenhouse", "lever", "ashby", "remotive", "arbeitnow"]
     board: Line
     company: Line
     domain: Literal["technology", "fintech", "quant"] = "technology"
@@ -52,6 +54,22 @@ class GreenhouseAuthorization(StrictModel):
         return value
 
 
+class LeverAuthorization(StrictModel):
+    board: Line
+    company: Line
+    external_id: Line
+    job_fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    api_key_env: Line
+    confirmed_basic_form: Literal[True]
+
+    @field_validator("api_key_env")
+    @classmethod
+    def env_safe(cls, value):
+        if not re.fullmatch(r"LEVER_[A-Z0-9_]+_API_KEY",value):
+            raise ValueError("Use a dedicated LEVER_*_API_KEY variable")
+        return value
+
+
 class EmailAuthorization(StrictModel):
     company: Line
     address: Line
@@ -61,6 +79,18 @@ class EmailAuthorization(StrictModel):
     def email_safe(cls, value):
         if not EMAIL.fullmatch(value):
             raise ValueError("Invalid application email")
+        return value
+
+
+class EmailStatusSender(StrictModel):
+    company: Line
+    address: Line
+
+    @field_validator("address")
+    @classmethod
+    def email_safe(cls,value):
+        if not EMAIL.fullmatch(value):
+            raise ValueError("Invalid email status sender")
         return value
 
 
@@ -79,7 +109,9 @@ class Settings(StrictModel):
     max_preparations_per_run: int = Field(default=30, ge=1, le=100)
     interval_minutes: int = Field(default=60, ge=15, le=1440)
     greenhouse_authorizations: list[GreenhouseAuthorization] = Field(default_factory=list)
+    lever_authorizations: list[LeverAuthorization] = Field(default_factory=list)
     email_authorizations: list[EmailAuthorization] = Field(default_factory=list)
+    email_status_senders: list[EmailStatusSender] = Field(default_factory=list,max_length=100)
 
     @field_validator("timezone")
     @classmethod
@@ -98,7 +130,7 @@ class Settings(StrictModel):
 
 
 class Job(StrictModel):
-    provider: Literal["greenhouse", "lever", "ashby"]
+    provider: Literal["greenhouse", "lever", "ashby", "remotive", "arbeitnow"]
     board: Line
     external_id: Line
     company: Line
@@ -168,7 +200,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def request_json(url, *, data=None, headers=None):
     """Fixed API endpoints only; no redirects (especially with credentials)."""
     u = urlsplit(url)
-    if u.scheme != "https" or u.netloc not in {"boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com"}:
+    if u.scheme != "https" or u.netloc not in {"boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "remotive.com", "www.arbeitnow.com"}:
         raise ValueError("Unapproved API host")
     req = urllib.request.Request(url, data=data, headers={"User-Agent":"ResumeJobAgent/2.0", "Accept":"application/json", **(headers or {})})
     with urllib.request.build_opener(NoRedirect()).open(req, timeout=25) as response:
@@ -198,14 +230,41 @@ def load_settings(path=None):
     return Settings.model_validate(raw)
 
 
+def remotive_cached(get):
+    """Persist a six-hour cache including failed attempts to honor feed guidance."""
+    cache=ROOT / "data/private/remotive_cache.json"
+    try:
+        old=json.loads(cache.read_text(encoding="utf-8"))
+        if time.time()-old["attempt"] < 21600:
+            if "payload" in old:
+                return old["payload"]
+            raise RuntimeError("Remotive cooldown after failed request")
+    except (OSError,ValueError,KeyError,TypeError):
+        pass
+    cache.parent.mkdir(parents=True,exist_ok=True)
+    def save(record):
+        tmp=cache.with_suffix(".tmp")
+        tmp.write_text(json.dumps(record),encoding="utf-8")
+        os.replace(tmp,cache)
+    stamp=time.time()
+    save({"attempt":stamp})
+    data=get("https://remotive.com/api/remote-jobs")
+    save({"attempt":stamp,"payload":data})
+    return data
+
+
 def fetch_jobs(source: Source, get=request_json):
     b = source.board
     if source.provider == "greenhouse":
         rows = get(f"https://boards-api.greenhouse.io/v1/boards/{b}/jobs?content=true")["jobs"]
     elif source.provider == "lever":
         rows = get(f"https://api.lever.co/v0/postings/{b}?mode=json")
-    else:
+    elif source.provider == "ashby":
         rows = get(f"https://api.ashbyhq.com/posting-api/job-board/{b}")["jobs"]
+    elif source.provider == "remotive":
+        rows = (remotive_cached(get) if get is request_json else get("https://remotive.com/api/remote-jobs"))["jobs"]
+    else:
+        rows = get("https://www.arbeitnow.com/api/job-board-api")["data"]
     if not isinstance(rows, list):
         raise ValueError("Unexpected employer feed response")
     jobs, skipped = [], 0
@@ -222,17 +281,27 @@ def fetch_jobs(source: Source, get=request_json):
                 data = dict(external_id=str(row["id"]), title=row["text"], location=cat.get("location") or "",
                             employment=cat.get("commitment") or "", workplace=row.get("workplaceType") or "",
                             description="\n".join(sections).strip(), apply_url=row.get("applyUrl") or row["hostedUrl"])
-            else:
+            elif source.provider == "ashby":
                 if row.get("isListed") is False:
                     continue
                 url = row.get("applyUrl") or row["jobUrl"]
                 data = dict(external_id=str(row.get("id") or url), title=row["title"], location=row.get("location") or "",
                             employment=row.get("employmentType") or "", workplace=row.get("workplaceType") or ("Remote" if row.get("isRemote") else ""),
                             description=row.get("descriptionPlain") or plain(row.get("descriptionHtml")), apply_url=url)
+            elif source.provider == "remotive":
+                data = dict(external_id=str(row["id"]),title=row["title"],location=row.get("candidate_required_location") or "Remote",
+                            workplace="Remote",employment=(row.get("job_type") or "").replace("_","-"),
+                            description=plain(row.get("description")),apply_url=row["url"])
+            else:
+                data = dict(external_id=row["slug"],title=row["title"],location=row.get("location") or "",
+                            workplace="Remote" if row.get("remote") is True else "",
+                            employment=" ".join(row.get("job_types") or []),description=plain(row.get("description")),apply_url=row["url"])
             u = urlsplit(data["apply_url"])
             if u.scheme != "https" or not u.hostname or u.username or u.password:
                 raise ValueError("Invalid application URL")
-            jobs.append(Job(provider=source.provider, board=b, company=source.company, domain=source.domain, **data))
+            if source.provider in ("remotive","arbeitnow") and u.hostname not in ("remotive.com","www.remotive.com","www.arbeitnow.com","arbeitnow.com"):
+                raise ValueError("Aggregator attribution link missing")
+            jobs.append(Job(provider=source.provider, board=b, company=row["company_name"] if source.provider in ("remotive","arbeitnow") else source.company, domain=source.domain, **data))
         except (KeyError, TypeError, ValueError, AttributeError):
             skipped += 1
     return jobs, skipped

@@ -94,6 +94,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("validate", help="Validate master resume and search settings locally without network access.")
     p.add_argument("--master", type=Path, default=LOCAL_MASTER)
     p.add_argument("--config", type=Path)
+    p = sub.add_parser("email-sync",help="Read approved sender headers and queue suggested application statuses.")
+    p.add_argument("--db",type=Path,default=ROOT/"output/applications.sqlite3")
+    p.add_argument("--master",type=Path,default=LOCAL_MASTER)
+    p.add_argument("--config",type=Path)
+    p = sub.add_parser("dashboard", help="Launch the private local web dashboard.")
+    p.add_argument("--port",type=int,default=8765)
     p = sub.add_parser("demo", help="Run a fictional offline demonstration in a new isolated output folder.")
     p = sub.add_parser("apply", help="Prepare a tailored resume and track the application locally.")
     p.add_argument("--jd", required=True, type=Path)
@@ -154,6 +160,16 @@ def main(argv: list[str] | None = None) -> int:
         from dotenv import load_dotenv
         load_dotenv(ROOT / ".env", override=False)
         args = build_parser().parse_args(argv)
+        if args.command == "email-sync":
+            from .email_status import sync
+            from .discovery import load_settings
+            print(json.dumps(sync(args.db,load_master(args.master),load_settings(args.config)),indent=2))
+            print("Review email status suggestions in the dashboard.")
+            return 0
+        if args.command == "dashboard":
+            from .dashboard import serve
+            serve(args.port)
+            return 0
         if args.command == "init":
             from .onboarding import initialize
             from .discovery import LOCAL_CONFIG

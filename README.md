@@ -64,6 +64,44 @@ Your files stay locally under ignored paths:
 
 The sample resume and sample job descriptions in Git are entirely fictional. Never add your actual resume, credentials, applications or exports to Git, even in a private fork. Do not force-add them. The setup refuses to overwrite your master on subsequent runs.
 
+## Web dashboard (v1.0)
+
+Install/update dependencies, then run:
+
+```bash
+python -m pip install -r requirements.txt
+python -m src.main dashboard
+```
+
+Open **http://127.0.0.1:8765**. The dashboard runs only on loopback, with CSRF protection, and uses your existing local master, preferences and SQLite tracking database. You can edit validated resume/settings JSON, start a background discovery pass, search the review queue, download resumes, record manual submissions and update statuses. Never expose this local-only dashboard to the internet. Credentials belong in the ignored `.env` file. The original CLI remains available.
+
+### Additional feeds
+
+The default registry now includes **Remotive** (worldwide remote listings; delayed public data with six-hour local caching) and **Arbeitnow** (latest European postings, first page). Each listing links to and identifies its source. These aggregators are discovery-only: independently verify the employer and apply using the attributed link. No automatic applications or email applications are sent from aggregated listings. Boards may be unavailable, location-restricted or contain few relevant roles.
+
+- [Remotive API documentation](https://github.com/remotive-com/remote-jobs-api)
+- [Arbeitnow job board API](https://www.arbeitnow.com/blog/job-board-api)
+
+### Lever authorized submission
+
+Lever requires the employer-issued posting API key. Additionally, Lever's public API does not expose custom questions. Only each exact posting explicitly confirmed by the employer to require **basic contact and resume only**, with no custom questions or consents, may be allowlisted in `lever_authorizations` in private settings. Copy board, company, posting ID and fingerprint from the dashboard's authorization details (or `queue --json`) and configure:
+
+```json
+{"board":"example","company":"Example Employer","external_id":"verified-posting-id","job_fingerprint":"64-character-original-posting-sha256","api_key_env":"LEVER_EXAMPLE_API_KEY","confirmed_basic_form":true}
+```
+
+The fingerprint must be the actual 64-character hexadecimal value. Set the employer-issued key in .env. The code refetches and verifies the specific posting; any change or unconfirmed acknowledgment blocks or flags the send. The normal eligibility, durable deduplication and daily limit apply; no real employer API credential is included. See the [official Lever API](https://github.com/lever/postings-api).
+
+### Email status tracking
+
+Add explicit employer sender mappings in private settings:
+
+```json
+"email_status_senders": [{"company":"Example Employer","address":"hiring@example.invalid"}]
+```
+
+Set `JOB_IMAP_HOST`, `JOB_IMAP_USER` (must match master email) and `JOB_IMAP_PASSWORD` (authorized app credential) in .env. The dashboard's **Sync email** button or `python -m src.main email-sync` reads recent message headers only via TLS and read-only IMAP; no message bodies, replies or deletion. Exact configured sender, job title, timestamp and an explicit interview/rejection/offer subject are required for a suggestion. Verify the actual email before clicking Record status; no automatic hiring outcome is inferred from an unauthenticated email header. No mailbox credentials or messages are included in the repo.
+
 ## How it works
 
 1. **Discover:** read public published openings from official employer Greenhouse, Lever and Ashby APIs.

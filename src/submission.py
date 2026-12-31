@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 from pathlib import Path
 from uuid import uuid4
+from urllib.parse import urlencode
 
-from .discovery import Job, Settings, EMAIL, plain, request_json
+from .discovery import Job, Settings, Source, EMAIL, plain, request_json, fetch_jobs, BOARD
 from .schemas import MasterResume
 
 
@@ -106,6 +107,42 @@ def prepare_submission(job: Job, master: MasterResume, settings: Settings, pdf: 
                     return "Greenhouse explicitly acknowledged application"
                 raise RuntimeError("Employer response did not explicitly confirm submission")
             return Submission("greenhouse",send)
+    for auth in settings.lever_authorizations:
+        if job.provider != "lever" or (auth.board,auth.company,auth.external_id)!=(job.board,job.company,job.external_id):
+            continue
+        if not BOARD.fullmatch(job.board) or not BOARD.fullmatch(job.external_id) or auth.job_fingerprint!=job.fingerprint:
+            raise ReviewRequired("Lever authorization does not match current posting fingerprint")
+        key=os.environ.get(auth.api_key_env)
+        if not key:
+            raise ReviewRequired("Employer-authorized Lever API key not configured")
+        endpoint=f"https://api.lever.co/v0/postings/{job.board}/{job.external_id}"
+        try:
+            fresh=get(endpoint+"?mode=json")
+            source=Source(provider="lever",board=job.board,company=job.company,domain=job.domain)
+            normalized,_=fetch_jobs(source,get=lambda _: [fresh])
+        except Exception:
+            raise ReviewRequired("Unable to confirm live Lever posting") from None
+        if len(normalized)!=1 or normalized[0].fingerprint!=job.fingerprint:
+            raise ReviewRequired("Lever posting changed; obtain renewed employer approval")
+        if not EMAIL.fullmatch(master.contact.email):
+            raise ReviewRequired("Master email not valid")
+        # Lever does not expose custom questions through this API. The authorization
+        # must be explicit for this exact posting and confirm the employer requires
+        # only basic contact/resume fields, with no custom, consent or privacy answers.
+        values={"name":master.contact.name,"email":master.contact.email}
+        if master.contact.phone:
+            values["phone"]=master.contact.phone
+        body,content_type=multipart(values,data)
+        def send():
+            import time
+            time.sleep(0.6)
+            result=get(endpoint+"?"+urlencode({"key":key}),data=body,headers={"Content-Type":content_type})
+            if isinstance(result,dict) and result.get("ok") is True and result.get("applicationId"):
+                return "Lever acknowledged application"
+            raise RuntimeError("Lever did not confirm application")
+        return Submission("lever",send)
+    if job.provider in ("remotive","arbeitnow"):
+        raise ReviewRequired("Aggregated listing: use the attributed application link and verify employer directly")
     for auth in settings.email_authorizations:
         if auth.company != job.company or not email_explicit(job,auth.address):
             continue

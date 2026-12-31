@@ -154,5 +154,17 @@
     "board": "greenlandinvestmentmanagement",
     "company": "Greenland Investment Management",
     "domain": "quant"
+  },
+  {
+    "provider": "remotive",
+    "board": "global",
+    "company": "Remotive",
+    "domain": "technology"
+  },
+  {
+    "provider": "arbeitnow",
+    "board": "europe",
+    "company": "Arbeitnow",
+    "domain": "technology"
   }
 ]

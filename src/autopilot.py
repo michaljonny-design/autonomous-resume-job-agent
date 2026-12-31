@@ -161,7 +161,7 @@ def queue(args):
     for row in rows:
         job=Job.model_validate_json(row["job_json"])
         result.append(dict(job_id=row["job_key"],company=job.company,role=job.title,location=job.location,profile=row["profile"],
-                           status=row["status"],application_status=row["application_status"],reason=row["reason"],score=row["score"],
+                           source=job.provider,job_fingerprint=job.fingerprint,status=row["status"],application_status=row["application_status"],reason=row["reason"],score=row["score"],
                            required_score=row["required_score"],application_id=row["application_id"],apply_url=job.apply_url,
                            pdf_path=row["pdf_path"],audit_path=row["audit_path"],last_seen=row["last_seen"]))
     if args.json:
@@ -170,5 +170,5 @@ def queue(args):
         if not result: print("No jobs in queue.")
         for r in result:
             print(f'{r["job_id"]} | {r["company"]} — {r["role"]} | {r["location"]} | {r["status"]} | match={r["score"]}')
-            print(f'  {r["reason"]}\n  Apply: {r["apply_url"]}\n  PDF: {r["pdf_path"] or "not prepared"}')
+            print(f'  {r["reason"]}\n  Source: {r["source"]} | Apply: {r["apply_url"]}\n  PDF: {r["pdf_path"] or "not prepared"}')
     return 0
