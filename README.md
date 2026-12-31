@@ -6,6 +6,12 @@ A local-first Python application for discovering jobs, matching requirements aga
 
 ## Quick start — clone or download
 
+- [Open the dashboard](#launch-or-update-the-dashboard)
+- [Set up your personal workspace](#create-your-personal-workspace)
+- [Enable unattended operation](#unattended-operation-checklist)
+- [Configure authorized submissions](#optional-authorized-submissions)
+- [Set up email tracking](#email-status-tracking)
+
 **Requirements:** Python 3.11 or newer and internet access for the initial installation. Git is optional.
 
 Clone the repository:
@@ -64,16 +70,23 @@ Your files stay locally under ignored paths:
 
 The sample resume and sample job descriptions in Git are entirely fictional. Never add your actual resume, credentials, applications or exports to Git, even in a private fork. Do not force-add them. The setup refuses to overwrite your master on subsequent runs.
 
-## Web dashboard (v1.0)
+## Launch or update the dashboard
 
-Install/update dependencies, then run:
+Open a terminal in the repository folder. For an existing Git clone, activate the project's virtual environment first (`source .venv/bin/activate` on macOS/Linux or `.\.venv\Scripts\Activate.ps1` on Windows PowerShell), then run:
 
 ```bash
+git pull
 python -m pip install -r requirements.txt
 python -m src.main dashboard
 ```
 
-Open **http://127.0.0.1:8765**. The dashboard runs only on loopback, with CSRF protection, and uses your existing local master, preferences and SQLite tracking database. You can edit validated resume/settings JSON, start a background discovery pass, search the review queue, download resumes, record manual submissions and update statuses. Never expose this local-only dashboard to the internet. Credentials belong in the ignored `.env` file. The original CLI remains available.
+If using a downloaded ZIP, skip `git pull`; use the latest ZIP from [GitHub Releases](https://github.com/michaljonny-design/autonomous-resume-job-agent/releases), retaining your private data separately when upgrading. For first-time setup without a virtual environment, follow the bootstrap commands above.
+
+**[Open the dashboard → http://127.0.0.1:8765](http://127.0.0.1:8765)** after the server starts. Keep the terminal running; press Ctrl+C to stop it.
+
+For normal daily use, start the dashboard with `python -m src.main dashboard`; the installation and update commands are only needed when initially setting up or updating.
+
+The dashboard runs only on loopback, with CSRF protection, and uses your existing local master, preferences and SQLite tracking database. You can edit validated resume/settings JSON, start a background discovery pass, search the review queue, download resumes, record manual submissions and update statuses. Never expose this local-only dashboard to the internet. Credentials belong in the ignored `.env` file. The original CLI remains available.
 
 ### Additional feeds
 
@@ -147,7 +160,7 @@ Save your custom registry as `data/private/job_sources.local.json` and pass:
 python -m src.main autopilot --sources data/private/job_sources.local.json
 ```
 
-Allowed providers: `greenhouse`, `lever`, `ashby`. Domain: `technology`, `fintech`, `quant`. Use actual employer-published board identifiers; fake example tokens above will not work. No scraping of login-gated job boards, CAPTCHA handling or guessed applicant endpoints is implemented.
+Allowed providers: `greenhouse`, `lever`, `ashby`, `remotive`, `arbeitnow` (the last two are discovery-only; see the default source registry). Domain: `technology`, `fintech`, `quant`. Use actual employer-published board identifiers; fake example tokens above will not work. No scraping of login-gated job boards, CAPTCHA handling or guessed applicant endpoints is implemented.
 
 ## Run and track
 
@@ -236,6 +249,26 @@ bash scripts/uninstall_autopilot_macos.sh
 ```
 
 On Windows/Linux use the foreground `--watch` command or your own OS scheduler. This does not run in GitHub Actions or automatically on GitHub. The CI workflow uses only fictional fixtures; it cannot access your local resume or submit on your behalf.
+
+## Unattended operation checklist
+
+### Required for your own setup
+
+- [ ] Enter and verify your real master resume; configure roles, locations, employment types, match threshold and daily application limit.
+- [ ] Test a discovery pass and inspect a generated resume and the review queue.
+- [ ] Add employer-authorized submission credentials and allowlists (Greenhouse, Lever or explicitly accepted email applications). Jobs with unsupported forms or missing authorization remain in manual review.
+- [ ] Configure read-only IMAP credentials and approved sender mappings if you want email-based status suggestions.
+- [ ] Start continuous operation with `python -m src.main autopilot --submit --watch` after authorization, or use the macOS scheduler documented above. Keep the computer awake, or deploy privately to an always-on machine. For discovery without submissions, omit `--submit`.
+- [ ] Back up your local tracker, resume and settings securely; check the queue and email suggestions periodically.
+
+### Remaining improvements for more hands-off operation
+
+1. Automatically schedule inbox sync and send local notifications for interviews, offers, review items and failed/uncertain submissions.
+2. Add a persistent, cross-platform background service with start/stop controls, health monitoring and restart recovery.
+3. Add more employer-approved application integrations and extend geographic discovery coverage.
+4. Add a guided dashboard onboarding form and optional PDF/DOCX resume import with mandatory fact review.
+
+The existing version is usable now for local discovery, resume tailoring and tracking. Unattended submission is available only for explicitly authorized and supported channels. The agent cannot guarantee fully automatic applications to every job board, and should never bypass access restrictions, invent qualifications, or answer unknown screening questions.
 
 ## Files and validation
 
