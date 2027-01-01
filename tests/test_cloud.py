@@ -56,6 +56,22 @@ class CloudTests(unittest.TestCase):
         self.assertTrue(self.db.get("flags")["scan"])
         self.assertFalse(self.db.get("flags")["submit"])
         self.assertFalse(self.db.get("flags")["email"])
+    def test_scheduled_delivery_is_distinct_from_manual_probe(self):
+        headers={"Authorization":"Bearer "+"c"*48}
+        self.client.post("/api/task/scan",headers=headers)
+        self.assertIsNone(self.db.get("scheduled_scan"))
+        self.client.post("/api/task/scan",headers={**headers,"ce-id":"test-delivery"})
+        self.assertEqual(self.db.get("scheduled_scan")["status"],"setup_required")
+
+    def test_unconfigured_integrations_cannot_be_enabled(self):
+        self.login()
+        with patch.dict(os.environ, {"JOB_IMAP_HOST":"","JOB_IMAP_USER":"","JOB_IMAP_PASSWORD":"",
+                                     "JOB_TELEGRAM_BOT_TOKEN":"","JOB_TELEGRAM_CHAT_ID":""}):
+            self.client.post("/flags",base_url="https://localhost",data={
+                "csrf":"token","scan":"yes","email":"yes","confirm_email":"yes",
+                "submit":"yes","confirm_submit":"yes","notifications":"yes","confirm_notifications":"yes"})
+        self.assertEqual(self.db.get("flags"),{"scan":True,"email":False,"digest":False,"submit":False,"notifications":False})
+
     def test_resume_import_requires_review(self):
         self.login()
         data={"csrf":"token","name":"Fictional User","email":"fictional@example.invalid","skills":"Python"}
