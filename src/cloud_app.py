@@ -39,6 +39,21 @@ def create_cloud_app(db_factory=None):
             if request.method=="POST" and not hmac.compare_digest(request.form.get("csrf",""),csrf()): abort(403)
             return fn(*args,**kwargs)
         return wrapped
+    def readiness(settings):
+        settings = settings or {}
+        def present(*names):
+            return all(bool(os.getenv(name, "").strip()) for name in names)
+        api_channels = any(
+            os.getenv(item.get("api_key_env", ""), "")
+            for provider in ("greenhouse", "lever", "ashby")
+            for item in settings.get(provider + "_authorizations", [])
+        )
+        smtp = present("JOB_SMTP_HOST", "JOB_SMTP_USER", "JOB_SMTP_PASSWORD")
+        return {
+            "email": bool(settings.get("email_status_senders")) and present("JOB_IMAP_HOST", "JOB_IMAP_USER", "JOB_IMAP_PASSWORD"),
+            "submit": bool(api_channels or (settings.get("email_authorizations") and smtp)),
+            "notifications": present("JOB_TELEGRAM_BOT_TOKEN", "JOB_TELEGRAM_CHAT_ID"),
+        }
     def database():
         return db_factory() if db_factory else CloudDB.open(os.environ["DATABASE_URL"])
     @app.after_request
@@ -77,6 +92,8 @@ def create_cloud_app(db_factory=None):
             master=db.get("master")
             settings=db.get("settings",load_settings(DEFAULT_CONFIG).model_dump(mode="json"))
             return render_template("cloud_dashboard.html",csrf=csrf(),master=master,
+                readiness=readiness(settings),
+                scheduled={k:db.get("scheduled_"+k) for k in ("scan","email","digest")},
                 master_json=json.dumps(master or {},indent=2),settings_json=json.dumps(settings,indent=2),
                 settings=settings,jobs=jobs[:250],apps=list_applications(db),mail_events=suggestions(db),
                 flags=flags,statuses=STATUSES,last={k:db.get("last_"+k) for k in ("scan","email","digest")},
@@ -139,6 +156,11 @@ def create_cloud_app(db_factory=None):
                 flags["email"]=False
             if flags["notifications"] and request.form.get("confirm_notifications")!="yes":
                 flags["notifications"]=False
+            ready=readiness(db.get("settings", {}))
+            for key in ("submit","email","notifications"):
+                if flags[key] and not ready[key]:
+                    flags[key]=False
+                    flash(key.title()+" remains paused until its integration is configured.")
             db.set("flags",flags)
         flash("Automation preferences saved.")
         return redirect(url_for("index"))
@@ -161,9 +183,20 @@ def create_cloud_app(db_factory=None):
         secret=os.environ["CRON_SECRET"]
         if not hmac.compare_digest(request.headers.get("Authorization",""),"Bearer "+secret): abort(403)
         with database() as db:
-            try: return jsonify(run_task(db,kind))
+            # Vercel Schedules sends CloudEvents headers. Record platform deliveries
+            # separately from manual API probes, after authenticating the request.
+            scheduled_delivery=bool(request.headers.get("ce-id"))
+            try:
+                result=run_task(db,kind)
+                if scheduled_delivery:
+                    from .cloud_jobs import now
+                    db.set("scheduled_"+kind,{"at":now(),"status":result.get("status","completed")})
+                return jsonify(result)
             except Exception as e:
-                db.set("last_"+kind,{"result":{"error":type(e).__name__}})
+                from .cloud_jobs import now
+                db.set("last_"+kind,{"at":now(),"result":{"error":type(e).__name__}})
+                if scheduled_delivery:
+                    db.set("scheduled_"+kind,{"at":now(),"status":"failed"})
                 return jsonify({"status":"failed","error":type(e).__name__}),500
     @app.post("/status")
     @auth
