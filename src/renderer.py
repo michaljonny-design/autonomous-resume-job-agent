@@ -96,7 +96,8 @@ def render_markdown(resume: TailoredResume) -> str:
         # The bundled template only uses simple variables; Markdown remains
         # available if Jinja2 is missing in a minimal environment.
         return re.sub(r"{{\s*([a-z_]+)\s*}}", lambda m: values[m.group(1)], template).strip() + "\n"
-    environment = Environment(autoescape=False, undefined=StrictUndefined)
+    # This trusted template produces Markdown, never HTML. Values are Markdown-escaped above.
+    environment = Environment(autoescape=False, undefined=StrictUndefined)  # nosec B701
     return environment.from_string(template).render(**values).strip() + "\n"
 
 

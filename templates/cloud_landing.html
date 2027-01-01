@@ -1,0 +1,27 @@
+{% extends "cloud_base.html" %}
+{% block header %}<nav class="landing-actions" aria-label="Account"><a href="{{url_for('login')}}">Log in</a><a class="btn" href="{{url_for('signup')}}">Create account</a></nav>{% endblock %}
+{% block body %}
+<section class="career-hero">
+  <div class="career-copy">
+    <div class="eyebrow">TradeMindset / Career tools</div>
+    <h1>Find your next role.<br><em>Keep every step in view.</em></h1>
+    <p>Discover Python, FinTech and Quant opportunities, tailor resumes to verified experience, and organize your application pipeline in one private workspace.</p>
+    <div class="row"><a class="btn" href="{{url_for('signup')}}">Create your workspace →</a><a class="career-secondary" href="{{url_for('login')}}">Log in to your workspace</a></div>
+    <div class="career-note">Private workspaces · Source-verified resumes · Review before submission</div>
+  </div>
+  <div class="career-preview" aria-label="Illustrative application workflow">
+    <div class="preview-label"><span class="preview-dot"></span> WORKSPACE PREVIEW</div>
+    <div class="preview-heading">Application pipeline</div>
+    <div class="preview-step"><b>01</b><div><strong>Discover roles</strong><small>Python · FinTech · Quant</small></div><span>Search</span></div>
+    <div class="preview-step"><b>02</b><div><strong>Tailor your resume</strong><small>Traceable source facts</small></div><span>Verify</span></div>
+    <div class="preview-step"><b>03</b><div><strong>Track applications</strong><small>Review and update status</small></div><span>Organize</span></div>
+  </div>
+</section>
+<section class="career-section"><div class="section-head"><div><div class="career-kicker">HOW IT WORKS</div><h2>A clearer application workflow</h2></div></div>
+<div class="grid career-cards">
+<article class="panel"><span class="pill good">01 · Discover</span><h3>Find relevant roles</h3><p>Set your locations, role profiles and experience preferences. Review matches from supported job boards.</p></article>
+<article class="panel"><span class="pill good">02 · Tailor</span><h3>Keep claims grounded</h3><p>Generate tailored resumes from your master resume with checks against your source facts.</p></article>
+<article class="panel"><span class="pill good">03 · Track</span><h3>Follow your progress</h3><p>Organize prepared resumes and record application outcomes in your own workspace.</p></article>
+</div></section>
+<section class="panel career-bottom"><div><div class="career-kicker">YOUR WORKSPACE</div><h2>Ready to begin?</h2><p>Start with your own verified resume and search preferences.</p></div><a class="btn" href="{{url_for('signup')}}">Create account</a></section>
+{% endblock %}

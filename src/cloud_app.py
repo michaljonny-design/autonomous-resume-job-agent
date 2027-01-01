@@ -8,6 +8,7 @@ from datetime import timedelta
 from io import BytesIO
 from functools import wraps
 from flask import Flask, abort, flash, redirect, render_template, request, session, send_file, jsonify, url_for
+from . import accounts
 from .cloud_db import CloudDB, Busy
 from .cloud_jobs import run_task
 from .discovery import ROOT, Settings, Job, load_settings, DEFAULT_CONFIG
@@ -21,7 +22,7 @@ def create_cloud_app(db_factory=None):
     app=Flask(__name__,template_folder=str(ROOT/"templates"))
     app.secret_key=os.getenv("CLOUD_SECRET") or secrets.token_hex(48)
     app.config.update(MAX_CONTENT_LENGTH=2_100_000,SESSION_COOKIE_HTTPONLY=True,
-                      SESSION_COOKIE_SECURE=True,SESSION_COOKIE_SAMESITE="Strict",
+                      SESSION_COOKIE_SECURE=True,SESSION_COOKIE_SAMESITE="Lax",
                       PERMANENT_SESSION_LIFETIME=timedelta(hours=8))
     def configured():
         return bool(os.getenv("DATABASE_URL") and len(os.getenv("CLOUD_PASSWORD",""))>=24
@@ -35,7 +36,8 @@ def create_cloud_app(db_factory=None):
         @wraps(fn)
         def wrapped(*args,**kwargs):
             if not configured(): return render_template("cloud_login.html",configured=False),503
-            if not hmac.compare_digest(session.get("authenticated",""),password_marker()): return redirect(url_for("login"))
+            owner=hmac.compare_digest(session.get("authenticated",""),password_marker())
+            if not owner and not verified_tenant(): return redirect(url_for("login"))
             if request.method=="POST" and not hmac.compare_digest(request.form.get("csrf",""),csrf()): abort(403)
             return fn(*args,**kwargs)
         return wrapped
@@ -54,8 +56,37 @@ def create_cloud_app(db_factory=None):
             "submit": bool(api_channels or (settings.get("email_authorizations") and smtp)),
             "notifications": present("JOB_TELEGRAM_BOT_TOKEN", "JOB_TELEGRAM_CHAT_ID"),
         }
-    def database():
-        return db_factory() if db_factory else CloudDB.open(os.environ["DATABASE_URL"])
+    def database(owner=False):
+        if db_factory:
+            return db_factory()
+        tenant=None if owner else session.get("tenant_id")
+        return CloudDB.open(os.environ["DATABASE_URL"],tenant_id=tenant)
+    def limited():
+        if app.testing: return
+        address=(request.headers.get("x-vercel-forwarded-for") or request.remote_addr or "unknown").split(",")[0].strip()
+        if not accounts.rate_limit(os.environ["DATABASE_URL"],address,app.secret_key):
+            abort(429)
+    def verified_tenant():
+        tenant=session.get("tenant_id")
+        token=session.get("access_token")
+        if not tenant or not token: return False
+        try:
+            user=accounts.call("/user","GET",token=token)
+            if accounts.identity(user)!=tenant: return False
+            # Require a second factor whenever the account has a verified TOTP factor.
+            factors=[f for f in user.get("factors",[]) if f.get("status")=="verified"]
+            if factors and not session.get("mfa_verified"): return False
+            return True
+        except accounts.AuthError:
+            try:
+                fresh=accounts.call("/token?grant_type=refresh_token",payload={"refresh_token":session.get("refresh_token","")})
+                if accounts.identity(fresh.get("user"))!=tenant: return False
+                if any(f.get("status")=="verified" for f in fresh["user"].get("factors",[])) and not session.get("mfa_verified"):
+                    return False
+                session["access_token"]=fresh["access_token"]
+                session["refresh_token"]=fresh["refresh_token"]
+                return True
+            except (accounts.AuthError,KeyError): return False
     @app.after_request
     def security(response):
         response.headers.update({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY",
@@ -67,22 +98,173 @@ def create_cloud_app(db_factory=None):
     def error(_): return "Cloud operation failed; check private deployment logs.",500
     @app.get("/health")
     def health(): return jsonify({"version":"2.0.0","configured":configured()})
-    @app.route("/login",methods=["GET","POST"])
-    def login():
+    @app.route("/owner-login",methods=["GET","POST"])
+    def owner_login():
         if not configured(): return render_template("cloud_login.html",configured=False),503
         if request.method=="POST":
+            limited()
             if not hmac.compare_digest(request.form.get("csrf",""),csrf()): abort(403)
             if hmac.compare_digest(request.form.get("password","").encode(),os.environ["CLOUD_PASSWORD"].encode()):
                 session.clear(); session["authenticated"]=password_marker(); session.permanent=True
                 return redirect(url_for("index"))
             flash("Incorrect password.")
         return render_template("cloud_login.html",configured=True,csrf=csrf())
+    def form_guard():
+        limited()
+        if not hmac.compare_digest(request.form.get("csrf",""),csrf()): abort(403)
+    def establish(tokens):
+        user=tokens.get("user",{})
+        tenant=accounts.identity(user)
+        if not tokens.get("access_token") or not tokens.get("refresh_token"):
+            raise accounts.AuthError("Missing session")
+        # Provision before granting access. The owner workspace is never selected by a user ID.
+        session.clear()
+        session["tenant_id"]=tenant
+        session["access_token"]=tokens["access_token"]
+        session["refresh_token"]=tokens["refresh_token"]
+        factors=[f for f in user.get("factors",[]) if f.get("status")=="verified"]
+        if factors:
+            session["pending_factor"]=factors[0]["id"]
+            return redirect(url_for("mfa_challenge"))
+        session["mfa_verified"]=False
+        register_tenant(tenant)
+        session.permanent=True
+        return redirect(url_for("index"))
+    def register_tenant(tenant):
+        if app.testing and db_factory: return
+        with database() as db:
+            if not db.get("settings"):
+                db.set("settings",load_settings(DEFAULT_CONFIG).model_dump(mode="json"))
+                db.set("flags",{"scan":False,"email":False,"digest":False,"submit":False,"notifications":False})
+        with database(owner=True) as db:
+            db.set("tenant:"+tenant,True)
+    @app.get("/")
+    def landing():
+        return render_template("cloud_landing.html")
+    @app.route("/login",methods=["GET","POST"])
+    def login():
+        if request.method=="POST":
+            form_guard()
+            try:
+                tokens=accounts.call("/token?grant_type=password",payload={
+                    "email":request.form.get("email","").strip(),"password":request.form.get("password","")})
+                return establish(tokens)
+            except (accounts.AuthError,KeyError,ValueError):
+                session.clear()
+                flash("Sign-in failed. Check your email, password and email verification.")
+        return render_template("account_form.html",mode="login",auth_ready=accounts.configured(),csrf=csrf())
+    @app.route("/signup",methods=["GET","POST"])
+    def signup():
+        if request.method=="POST":
+            form_guard()
+            password=request.form.get("password","")
+            if len(password)<12: flash("Use at least 12 characters.")
+            else:
+                try:
+                    verifier,challenge=accounts.pkce()
+                    session["pkce"]=verifier
+                    session["auth_flow"]="signup"
+                    accounts.call("/signup"+accounts.redirect_query(),payload={
+                        "email":request.form.get("email","").strip(),"password":password,
+                        "code_challenge":challenge,"code_challenge_method":"s256"})
+                    flash("If eligible, check your email to confirm your account.")
+                    return redirect(url_for("login"))
+                except accounts.AuthError:
+                    session.pop("pkce",None)
+                    flash("Registration could not be completed. Try again later.")
+        return render_template("account_form.html",mode="signup",auth_ready=accounts.configured(),csrf=csrf())
+    @app.route("/forgot-password",methods=["GET","POST"])
+    def forgot_password():
+        if request.method=="POST":
+            form_guard()
+            try:
+                verifier,challenge=accounts.pkce()
+                session["pkce"]=verifier
+                session["auth_flow"]="recovery"
+                accounts.call("/recover"+accounts.redirect_query(),payload={
+                    "email":request.form.get("email","").strip(),"code_challenge":challenge,
+                    "code_challenge_method":"s256"})
+            except accounts.AuthError:
+                session.pop("pkce",None)
+            flash("If the account exists and email delivery is configured, check your inbox.")
+            return redirect(url_for("login"))
+        return render_template("account_form.html",mode="forgot",auth_ready=accounts.configured(),csrf=csrf())
+    @app.get("/auth/callback")
+    def auth_callback():
+        verifier=session.pop("pkce",None)
+        flow=session.pop("auth_flow",None)
+        if not verifier or not request.args.get("code"):
+            flash("This link has expired or was opened in a different browser.")
+            return redirect(url_for("login"))
+        try:
+            tokens=accounts.call("/token?grant_type=pkce",payload={"auth_code":request.args["code"],"code_verifier":verifier})
+            if flow=="recovery":
+                accounts.identity(tokens.get("user"))
+                session.clear()
+                session["recovery_token"]=tokens["access_token"]
+                return redirect(url_for("reset_password"))
+            return establish(tokens)
+        except (accounts.AuthError,KeyError,ValueError):
+            flash("This link could not be verified. Request a new one.")
+            return redirect(url_for("login"))
+    @app.route("/reset-password",methods=["GET","POST"])
+    def reset_password():
+        if not session.get("recovery_token"): return redirect(url_for("forgot_password"))
+        if request.method=="POST":
+            form_guard()
+            password=request.form.get("password","")
+            if len(password)<12: flash("Use at least 12 characters.")
+            else:
+                try:
+                    accounts.call("/user","PUT",{"password":password},session["recovery_token"])
+                    session.clear()
+                    flash("Password updated. Sign in to continue.")
+                    return redirect(url_for("login"))
+                except accounts.AuthError: flash("Password update failed. Request a new recovery link.")
+        return render_template("account_form.html",mode="reset",auth_ready=True,csrf=csrf())
+    @app.route("/mfa",methods=["GET","POST"])
+    def mfa_challenge():
+        factor=session.get("pending_factor")
+        if not factor or not session.get("access_token"): return redirect(url_for("login"))
+        if request.method=="POST":
+            form_guard()
+            try:
+                from uuid import UUID
+                factor=str(UUID(factor))
+                token=session["access_token"]
+                challenge=accounts.call("/factors/"+factor+"/challenge",payload={},token=token)
+                tokens=accounts.call("/factors/"+factor+"/verify",payload={
+                    "challenge_id":challenge["id"],"code":request.form.get("code","")},token=token)
+                tenant=accounts.identity(tokens.get("user"))
+                if tenant!=session.get("tenant_id"): raise accounts.AuthError("Identity mismatch")
+                session["access_token"]=tokens["access_token"]
+                session["refresh_token"]=tokens["refresh_token"]
+                session["mfa_verified"]=True
+                session.pop("pending_factor",None)
+                register_tenant(tenant)
+                session.permanent=True
+                return redirect(url_for("index"))
+            except (accounts.AuthError,KeyError,ValueError): flash("Verification failed. Try a new code.")
+        return render_template("account_form.html",mode="mfa",auth_ready=True,csrf=csrf())
+    @app.post("/account/mfa")
+    @auth
+    def enroll_mfa():
+        if not session.get("tenant_id"): abort(403)
+        try:
+            factor=accounts.call("/factors",payload={"factor_type":"totp","friendly_name":"TradeMindset authenticator"},
+                                 token=session["access_token"])
+            from uuid import UUID
+            session["pending_factor"]=str(UUID(factor["id"]))
+            return render_template("mfa_setup.html",secret=factor["totp"]["secret"])
+        except (accounts.AuthError,KeyError,ValueError):
+            flash("Could not start authenticator setup.")
+            return redirect(url_for("index"))
     @app.post("/logout")
     @auth
     def logout():
         session.clear()
         return redirect(url_for("login"))
-    @app.get("/")
+    @app.get("/workspace")
     @auth
     def index():
         with database() as db:
@@ -92,7 +274,7 @@ def create_cloud_app(db_factory=None):
             master=db.get("master")
             settings=db.get("settings",load_settings(DEFAULT_CONFIG).model_dump(mode="json"))
             return render_template("cloud_dashboard.html",csrf=csrf(),master=master,
-                readiness=readiness(settings),
+                readiness=readiness(settings),is_tenant=bool(session.get("tenant_id")),
                 scheduled={k:db.get("scheduled_"+k) for k in ("scan","email","digest")},
                 master_json=json.dumps(master or {},indent=2),settings_json=json.dumps(settings,indent=2),
                 settings=settings,jobs=jobs[:250],apps=list_applications(db),mail_events=suggestions(db),
@@ -140,6 +322,9 @@ def create_cloud_app(db_factory=None):
                                 employment_types=request.form.getlist("employment_types"),
                                 timezone=request.form.get("timezone","Asia/Kolkata"))
                     settings=Settings.model_validate(data)
+                if session.get("tenant_id") and any((settings.greenhouse_authorizations,settings.lever_authorizations,
+                    settings.ashby_authorizations,settings.email_authorizations,settings.email_status_senders)):
+                    raise ValueError("Employer and mailbox integrations require owner configuration")
                 db.set("settings",settings.model_dump(mode="json"))
                 db.set("flags",{**db.get("flags",{}),"submit":False,"email":False})
             flash("Preferences saved; review and re-enable optional automation.")
@@ -156,6 +341,8 @@ def create_cloud_app(db_factory=None):
                 flags["email"]=False
             if flags["notifications"] and request.form.get("confirm_notifications")!="yes":
                 flags["notifications"]=False
+            if session.get("tenant_id"):
+                flags.update(submit=False,email=False,notifications=False)
             ready=readiness(db.get("settings", {}))
             for key in ("submit","email","notifications"):
                 if flags[key] and not ready[key]:
@@ -182,22 +369,42 @@ def create_cloud_app(db_factory=None):
         if not configured() or os.getenv("VERCEL_ENV","production")!="production": abort(503)
         secret=os.environ["CRON_SECRET"]
         if not hmac.compare_digest(request.headers.get("Authorization",""),"Bearer "+secret): abort(403)
-        with database() as db:
-            # Vercel Schedules sends CloudEvents headers. Record platform deliveries
-            # separately from manual API probes, after authenticating the request.
-            scheduled_delivery=bool(request.headers.get("ce-id"))
+        scheduled_delivery=bool(request.headers.get("ce-id"))
+        with database(owner=True) as db:
+            # Vercel Schedules sends CloudEvents headers. Manual probes remain distinct.
             try:
                 result=run_task(db,kind)
                 if scheduled_delivery:
                     from .cloud_jobs import now
                     db.set("scheduled_"+kind,{"at":now(),"status":result.get("status","completed")})
-                return jsonify(result)
             except Exception as e:
                 from .cloud_jobs import now
                 db.set("last_"+kind,{"at":now(),"result":{"error":type(e).__name__}})
                 if scheduled_delivery:
                     db.set("scheduled_"+kind,{"at":now(),"status":"failed"})
                 return jsonify({"status":"failed","error":type(e).__name__}),500
+            # Rotate one isolated account per scheduled scan to bound serverless time.
+            tenant=None
+            if kind=="scan" and scheduled_delivery and not app.testing:
+                keys=[r[0] for r in db.conn.execute(
+                    "SELECT key FROM cloud_state WHERE key LIKE 'tenant:%' ORDER BY key").fetchall()]
+                if keys:
+                    cursor=int(db.get("tenant_cursor",0)) % len(keys)
+                    tenant=keys[cursor].split(":",1)[1]
+                    db.set("tenant_cursor",(cursor+1)%len(keys))
+        if tenant:
+            try:
+                with CloudDB.open(os.environ["DATABASE_URL"],tenant_id=tenant) as db:
+                    # Account workspaces never use the owner's outbound credentials.
+                    flags=db.get("flags",{})
+                    db.set("flags",{**flags,"submit":False,"email":False,"notifications":False})
+                    outcome=run_task(db,"scan")
+                    from .cloud_jobs import now
+                    db.set("scheduled_scan",{"at":now(),"status":outcome.get("status","completed")})
+            except Exception:
+                # The next rotation retries without exposing account information.
+                app.logger.warning("Scheduled workspace scan failed; will retry.")
+        return jsonify(result)
     @app.post("/status")
     @auth
     def status():

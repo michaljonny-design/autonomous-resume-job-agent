@@ -3,6 +3,8 @@ from contextlib import contextmanager
 from pathlib import Path
 import json
 import re
+import hashlib
+from uuid import UUID
 
 LOCK_ID = 2146824041
 MAX_ARTIFACT_BYTES = 100_000_000
@@ -42,14 +44,24 @@ class CloudDB:
 
     @classmethod
     @contextmanager
-    def open(cls, url):
+    def open(cls, url, tenant_id=None):
         import psycopg
         # A direct connection (not transaction-pooled) is required for a session lock.
         with psycopg.connect(url, autocommit=True, row_factory=row_factory, connect_timeout=10,
                              prepare_threshold=None) as conn:
             conn.execute("SET statement_timeout = 15000")
-            conn.execute("SET search_path TO job_agent_private, pg_catalog")
-            if not conn.execute("SELECT pg_try_advisory_lock(%s)",(LOCK_ID,)).fetchone()[0]:
+            lock_id=LOCK_ID
+            if tenant_id is None:
+                conn.execute("SET search_path TO job_agent_private, pg_catalog")
+            else:
+                from psycopg import sql
+                tenant_id=str(UUID(str(tenant_id)))
+                schema=conn.execute("SELECT job_agent_private.ensure_workspace(%s::uuid)",(tenant_id,)).fetchone()[0]
+                if schema != "ja_u_"+tenant_id.replace("-",""):
+                    raise ValueError("Invalid workspace schema")
+                conn.execute(sql.SQL("SET search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
+                lock_id=int.from_bytes(hashlib.sha256(tenant_id.encode()).digest()[:8],"big",signed=True)
+            if not conn.execute("SELECT pg_try_advisory_lock(%s)",(lock_id,)).fetchone()[0]:
                 raise Busy("Another cloud operation is active. Retry later.")
             try:
                 conn.execute("""CREATE TABLE IF NOT EXISTS cloud_state (
@@ -58,7 +70,7 @@ class CloudDB:
                     key TEXT PRIMARY KEY, payload BYTEA NOT NULL)""")
                 yield cls(conn)
             finally:
-                conn.execute("SELECT pg_advisory_unlock(%s)",(LOCK_ID,))
+                conn.execute("SELECT pg_advisory_unlock(%s)",(lock_id,))
 
     @contextmanager
     def connection(self):

@@ -1,0 +1,9 @@
+{% extends "cloud_base.html" %}
+{% block body %}
+<section class="panel login"><div class="career-kicker">ACCOUNT SECURITY</div>
+<h1 class="account-title">Set up your authenticator</h1>
+<p>Enter this setup key in your authenticator app. Keep it private.</p>
+<pre>{{secret}}</pre>
+<a class="btn" href="{{url_for('mfa_challenge')}}">Verify authenticator code</a>
+</section>
+{% endblock %}

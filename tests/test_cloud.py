@@ -33,16 +33,48 @@ class CloudTests(unittest.TestCase):
     def login(self):
         self.client.get("/login",base_url="https://localhost")
         with self.client.session_transaction() as s: token=s["csrf"]
-        response=self.client.post("/login",base_url="https://localhost",data={"csrf":token,"password":"p"*32})
+        response=self.client.post("/owner-login",base_url="https://localhost",data={"csrf":token,"password":"p"*32})
         self.assertEqual(response.status_code,302)
         with self.client.session_transaction() as s:
             # after login CSRF is lazily created by dashboard; use an explicit test value
             s["csrf"]="token"
     def test_auth_fail_closed(self):
-        self.assertEqual(self.client.get("/",base_url="https://localhost").status_code,302)
+        self.assertEqual(self.client.get("/",base_url="https://localhost").status_code,200)
+        self.assertEqual(self.client.get("/workspace",base_url="https://localhost").status_code,302)
         self.assertEqual(self.client.post("/api/task/scan").status_code,403)
         with patch.dict(os.environ,{"CLOUD_SECRET":""}):
-            self.assertEqual(self.client.get("/login").status_code,503)
+            self.assertEqual(self.client.get("/owner-login").status_code,503)
+    def test_account_forms_and_csrf(self):
+        for path in ("/login","/signup","/forgot-password"):
+            self.assertEqual(self.client.get(path,base_url="https://localhost").status_code,200)
+            self.assertEqual(self.client.post(path,base_url="https://localhost",data={}).status_code,403)
+
+    def test_account_identity_is_verified_and_cannot_select_owner(self):
+        uid="11111111-1111-4111-8111-111111111111"
+        user={"id":uid,"email_confirmed_at":"2027-01-01","factors":[]}
+        self.client.get("/login",base_url="https://localhost")
+        with self.client.session_transaction() as sess: token=sess["csrf"]
+        with patch("src.accounts.call",return_value={"user":user,"access_token":"access","refresh_token":"refresh"}):
+            response=self.client.post("/login",base_url="https://localhost",
+                 data={"csrf":token,"email":"test@example.invalid","password":"test-password"})
+        self.assertEqual(response.status_code,302)
+        with self.client.session_transaction() as sess:
+            self.assertEqual(sess["tenant_id"],uid)
+            self.assertNotIn("authenticated",sess)
+        with patch("src.accounts.call",return_value={**user,"id":"22222222-2222-4222-8222-222222222222"}):
+            self.assertEqual(self.client.get("/workspace",base_url="https://localhost").status_code,302)
+
+    def test_unverified_email_and_mfa_are_not_authenticated(self):
+        from src.accounts import identity,AuthError
+        with self.assertRaises(AuthError): identity({"id":"11111111-1111-4111-8111-111111111111"})
+        with self.client.session_transaction() as sess:
+            sess["tenant_id"]="11111111-1111-4111-8111-111111111111"
+            sess["access_token"]="test"
+        user={"id":"11111111-1111-4111-8111-111111111111","email_confirmed_at":"now",
+              "factors":[{"id":"factor","status":"verified"}]}
+        with patch("src.accounts.call",return_value=user):
+            self.assertEqual(self.client.get("/workspace",base_url="https://localhost").status_code,302)
+
     def test_scheduler_requires_authorization_and_setup(self):
         r=self.client.post("/api/task/scan",headers={"Authorization":"Bearer "+"c"*48})
         self.assertEqual(r.json,{"status":"setup_required"})
