@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="dark">
 <title>{% block title %}Job Agent · TradeMindset{% endblock %}</title>
 <style>
 :root{color-scheme:light;--ink:#17263e;--muted:#52657b;--line:#dce5ee;--accent:#116b69;--blue:#2459aa;--canvas:#f1f5f9;--white:#fff;--navy:#101e36;--soft:#e6f4f1;--warn:#805314}
@@ -25,6 +25,10 @@ button,.btn{display:inline-block;border:0;border-radius:9px;background:var(--acc
 .preview-step{display:flex;gap:12px;align-items:center;padding:14px 0;border-top:1px solid #ffffff24}.preview-step b{color:#8ce5ca;font-size:13px}.preview-step div{flex:1}.preview-step strong,.preview-step small{display:block}.preview-step small{color:#b9cbd6}.preview-step span{border-radius:20px;background:#ffffff15;padding:3px 8px;font-size:11px}
 .career-section{padding:35px 0 10px}.career-cards .panel{margin:0}.career-bottom{margin-top:20px;display:flex;justify-content:space-between;align-items:center;gap:12px}.landing-actions{display:flex;align-items:center;margin:0;gap:15px}.landing-actions a,.header-link{color:white;font-weight:650}.landing-actions .btn{color:#102a25}.account-title{font-size:32px}
 @media(max-width:760px){.career-hero{grid-template-columns:1fr}.career-bottom{align-items:flex-start;flex-direction:column}.landing-actions{gap:9px}.header-inner .brand small{display:none}}
+
+/* TradeMindset-inspired workspace palette */
+:root{color-scheme:dark;--ink:#f0f1f4;--muted:#aab3bf;--line:#ffffff20;--accent:#ff9959;--blue:#ffb17f;--canvas:#0b0e12;--white:#15191f;--navy:#101319;--soft:#29211e;--warn:#ffd093}
+body{background:radial-gradient(ellipse at top right,#ff995913,transparent 45%),var(--canvas)}header{border-color:#ff9959} .mark{background:#ff9959;color:#21140e}.panel,.stat{background:#15191f;box-shadow:0 14px 36px #0003}.status-card{background:#101318}.hero,.career-hero{background:radial-gradient(ellipse at top right,#994b2655,transparent 55%),#14171c}.eyebrow,.career-kicker,.preview-label{color:#ffb17f}.career-copy h1 em,.preview-step b{color:#ff9959}.career-copy .btn,.landing-actions .btn,.career-bottom .btn,button,.btn{background:#ff9959;color:#21140e}.header-inner button{background:#26272b;color:#fff}.career-secondary{color:#ffd2b3}.preview-dot{background:#ff9959}nav a{background:#171b21}input:not([type=checkbox]),textarea,select{background:#0c1015;border-color:#46505b;color:#f4f5f7}button.secondary{background:#292e35;color:#f3f3f4}.pill,.tag{background:#30363f;color:#e6e8ed}.good{background:#174b40;color:#b0f3db}.pending,.warn,.flash{background:#49321f;color:#ffe0b9;border-color:#755238}pre,.env{background:#101318;color:#e6e8ed}details summary{color:#ffb17f}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline-color:#ffb17f}
 </style>
 </head>
 <body>
