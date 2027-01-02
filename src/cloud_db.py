@@ -9,6 +9,23 @@ from uuid import UUID
 LOCK_ID = 2146824041
 MAX_ARTIFACT_BYTES = 100_000_000
 
+def database_ready(url):
+    """Check the application role's required privileges without reading user data."""
+    import psycopg
+    try:
+        with psycopg.connect(url, connect_timeout=3, autocommit=True, prepare_threshold=None) as conn:
+            conn.execute("SET statement_timeout = 3000")
+            row = conn.execute("""SELECT
+                has_schema_privilege(current_user, 'job_agent_private', 'USAGE') AND
+                has_schema_privilege(current_user, 'job_agent_private', 'CREATE') AND
+                has_function_privilege(current_user, 'job_agent_private.ensure_workspace(uuid)', 'EXECUTE') AND
+                has_table_privilege(current_user, 'job_agent_private.auth_rate_limits', 'INSERT') AND
+                has_table_privilege(current_user, 'job_agent_private.auth_rate_limits', 'UPDATE') AND
+                has_table_privilege(current_user, 'job_agent_private.auth_rate_limits', 'SELECT')""").fetchone()
+            return bool(row and row[0])
+    except psycopg.Error:
+        return False
+
 class Busy(RuntimeError):
     pass
 

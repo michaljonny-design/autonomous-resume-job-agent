@@ -81,6 +81,16 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/task/scan",headers={"Authorization":"Bearer wrong"}).status_code,403)
         with patch.dict(os.environ,{"VERCEL_ENV":"preview"}):
             self.assertEqual(self.client.post("/api/task/scan",headers={"Authorization":"Bearer "+"c"*48}).status_code,503)
+
+    def test_readiness_requires_secret_and_checks_database(self):
+        self.assertEqual(self.client.get("/health/ready").status_code,403)
+        headers={"Authorization":"Bearer "+"c"*48}
+        with patch("src.cloud_app.accounts.configured",return_value=True), patch("src.cloud_app.database_ready") as probe:
+            probe.return_value=True
+            self.assertEqual(self.client.get("/health/ready",headers=headers).json,{"ready":True})
+            probe.assert_called_once_with("postgresql://dummy")
+            probe.return_value=False
+            self.assertEqual(self.client.get("/health/ready",headers=headers).status_code,503)
     def test_flags_require_csrf_and_consent(self):
         self.login()
         self.assertEqual(self.client.post("/flags",base_url="https://localhost",data={"scan":"yes"}).status_code,403)

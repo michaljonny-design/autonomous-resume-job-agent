@@ -9,7 +9,7 @@ from io import BytesIO
 from functools import wraps
 from flask import Flask, abort, flash, redirect, render_template, request, session, send_file, jsonify, url_for
 from . import accounts
-from .cloud_db import CloudDB, Busy
+from .cloud_db import CloudDB, Busy, database_ready
 from .cloud_jobs import run_task
 from .discovery import ROOT, Settings, Job, load_settings, DEFAULT_CONFIG
 from .schemas import MasterResume
@@ -98,6 +98,13 @@ def create_cloud_app(db_factory=None):
     def error(_): return "Cloud operation failed; check private deployment logs.",500
     @app.get("/health")
     def health(): return jsonify({"version":"2.0.0","configured":configured()})
+    @app.get("/health/ready")
+    def health_ready():
+        secret=os.getenv("CRON_SECRET", "")
+        if not secret or not hmac.compare_digest(request.headers.get("Authorization", ""), "Bearer "+secret):
+            abort(403)
+        ready=configured() and accounts.configured() and database_ready(os.environ["DATABASE_URL"])
+        return jsonify({"ready":bool(ready)}), 200 if ready else 503
     @app.route("/owner-login",methods=["GET","POST"])
     def owner_login():
         if not configured(): return render_template("cloud_login.html",configured=False),503
